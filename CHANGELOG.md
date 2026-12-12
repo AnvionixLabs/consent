@@ -3,7 +3,10 @@
 All notable changes to `@anvionixlabs/geo-consent`. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/).
 
-## 0.1.0 (unreleased)
+From 0.1.1 on, each version's notes are its [GitHub Release](https://github.com/AnvionixLabs/geo-consent/releases),
+drafted by Release Drafter from the merged pull requests.
+
+## 0.1.0 (2026-12-12)
 
 First release, extracted from Festtide's consent code so every Anvionix Labs app shares one implementation, and open to
 anyone who wants region-aware consent.

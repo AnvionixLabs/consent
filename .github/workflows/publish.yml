@@ -1,32 +1,57 @@
-# Publishes to npm when a version tag (v0.2.0) is pushed, with npm trusted publishing (OIDC): no
-# NPM_TOKEN; npm checks this workflow against the package's trusted publisher settings and adds a
-# provenance statement. The first version is published by hand (README, "Publishing").
+# Publishes to npm when the draft release (Release Drafter, .github/release-drafter.yml) is
+# published: the release's tag (v0.2.0) is the version. The version in package.json is set from the
+# tag here, so nobody bumps it by hand; after publishing, the same version is committed back to main.
+# npm trusted publishing (OIDC): no NPM_TOKEN; npm checks this workflow against the package's
+# trusted publisher settings and adds a provenance statement. The first version (0.1.0) was
+# published by hand (README, "Publishing").
 name: Publish
 
 on:
-  push:
-    tags: ["v*"]
+  release:
+    types: [published]
 
 permissions:
   contents: read
   id-token: write
 
+concurrency:
+  group: publish
+  cancel-in-progress: false
+
 jobs:
   publish:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: main
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: pnpm
           registry-url: https://registry.npmjs.org
+      - name: Version from the release tag
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          case "$TAG" in v[0-9]*.[0-9]*.[0-9]*) ;; *) echo "Tag $TAG is not vX.Y.Z" >&2; exit 1 ;; esac
+          pnpm version "${TAG#v}" --no-git-tag-version --allow-same-version
       - run: pnpm install --frozen-lockfile
-      - name: The tag matches package.json
-        run: test "v$(node -p "require('./package.json').version")" = "$GITHUB_REF_NAME"
       - run: pnpm lint
       - run: pnpm typecheck
       - run: pnpm test
       - run: pnpm build
       - run: pnpm publish --provenance --access public --no-git-checks
+      - name: Commit the version back to main
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add package.json src/version.ts 2>/dev/null || git add package.json
+          git diff --cached --quiet || git commit -m "Release $TAG"
+          git push origin HEAD:main
