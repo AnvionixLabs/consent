@@ -6,9 +6,9 @@ import { createRoot, type Root } from "react-dom/client"
 import { renderToString } from "react-dom/server"
 import { afterEach, beforeEach, expect, test } from "vitest"
 
-import { cookieNames, createConsentController } from "../src/index.js"
+import { cookieNames, createConsentController, DEFAULT_CATEGORIES } from "../src/index.js"
 import { getConsentMessages } from "../src/messages/index.js"
-import { ConsentBanner, ConsentDefaults, ConsentProvider, type ConsentBannerSlots } from "../src/react/index.js"
+import { ConsentBanner, ConsentDefaults, ConsentProvider, useConsent, type ConsentBannerSlots } from "../src/react/index.js"
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -66,7 +66,7 @@ test("renders through the app's slots, right-to-left", () => {
   const controller = createConsentController(config)
   const slots: Partial<ConsentBannerSlots> = {
     Root: ({ children, ...props }) => (
-      <div className="my-card" {...props}>
+      <div {...props} className="my-card">
         {children}
       </div>
     ),
@@ -125,4 +125,92 @@ test("nothing renders on the server; the defaults script does", () => {
   )
   expect(html).toBe("")
   expect(renderToString(<ConsentDefaults />)).toContain("gtag('consent','default',d[i])")
+})
+
+test("position, layout, classNames, logo and no Settings button", () => {
+  const controller = createConsentController(config)
+  render(
+    <ConsentProvider controller={controller} geo={{ country: "DE" }}>
+      <ConsentBanner
+        messages={getConsentMessages("en")}
+        policyHref="/privacy"
+        position="center"
+        layout="bar"
+        className="mine"
+        classNames={{ title: "brand-title", button: "brand-button" }}
+        logo={<img src="/logo.svg" alt="Brand" />}
+        showSettingsButton={false}
+      />
+    </ConsentProvider>,
+  )
+  const root = container.querySelector(".geo-consent-root")
+  expect(root?.getAttribute("role")).toBe("dialog")
+  expect(root?.getAttribute("aria-modal")).toBe("true")
+  expect(root?.getAttribute("data-position")).toBe("center")
+  expect(root?.getAttribute("data-layout")).toBe("bar")
+  expect(root?.classList.contains("mine")).toBe(true)
+  expect(container.querySelector(".geo-consent-backdrop")).not.toBeNull()
+  expect(container.querySelector("h2")?.className).toBe("geo-consent-title brand-title")
+  expect(container.querySelector(".geo-consent-logo img")?.getAttribute("alt")).toBe("Brand")
+  expect(buttons()).toEqual(["Reject all", "Accept all"])
+  expect(container.querySelectorAll(".brand-button")).toHaveLength(2)
+})
+
+test("an added category gets a toggle with its own label and description", () => {
+  const controller = createConsentController({ ...config, categories: [...DEFAULT_CATEGORIES, { id: "functional", signals: ["functionality_storage"] }] })
+  const messages = getConsentMessages("en", { categories: { functional: { label: "Functional", description: "Chat and maps." } } })
+  render(
+    <ConsentProvider controller={controller} geo={{ country: "DE" }}>
+      <ConsentBanner messages={messages} policyHref="/privacy" />
+    </ConsentProvider>,
+  )
+  act(() => container.querySelector<HTMLButtonElement>("[data-kind=choose]")?.click())
+  const toggle = container.querySelector("[data-category=functional]")
+  expect(toggle?.querySelector("label")?.textContent).toBe("Functional")
+  expect(toggle?.textContent).toContain("Chat and maps.")
+  act(() => toggle?.querySelector<HTMLInputElement>("[role=switch]")?.click())
+  act(() => container.querySelector<HTMLButtonElement>("[data-kind=save]")?.click())
+  expect(controller.getSnapshot()?.stored).toEqual({ analytics: false, ads: false, functional: true })
+})
+
+test("renderPrompt draws the whole banner; the package still decides when and saves", () => {
+  const controller = createConsentController(config)
+  render(
+    <ConsentProvider controller={controller} geo={{ country: "DE" }}>
+      <ConsentBanner
+        messages={getConsentMessages("en")}
+        policyHref="/privacy"
+        renderPrompt={({ messages, acceptAll }) => (
+          <div className="custom">
+            <button type="button" onClick={acceptAll}>{messages.accept}</button>
+          </div>
+        )}
+      />
+    </ConsentProvider>,
+  )
+  expect(container.querySelector(".geo-consent-root")).toBeNull()
+  act(() => container.querySelector<HTMLButtonElement>(".custom button")?.click())
+  expect(container.innerHTML).toBe("")
+  expect(controller.getSnapshot()?.stored).toEqual({ analytics: true, ads: true })
+})
+
+test("headless: useConsent gives the state and the actions", () => {
+  const controller = createConsentController(config)
+  function Mine() {
+    const { snapshot, categories, rejectAll } = useConsent()
+    if (!snapshot?.bannerOpen) return <p>closed</p>
+    return (
+      <button type="button" onClick={rejectAll}>
+        {categories.map((category) => category.id).join(",")}
+      </button>
+    )
+  }
+  render(
+    <ConsentProvider controller={controller} geo={{ country: "FR" }}>
+      <Mine />
+    </ConsentProvider>,
+  )
+  expect(buttons()).toEqual(["analytics,ads"])
+  act(() => container.querySelector("button")?.click())
+  expect(container.textContent).toBe("closed")
 })

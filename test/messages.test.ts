@@ -1,14 +1,14 @@
 // The six-language copy (src/messages).
 import { expect, test } from "vitest"
 
-import { CONSENT_LOCALES, consentDir, consentLocale, consentMessages, getConsentMessages } from "../src/messages/index.js"
+import { categoryMessages, CONSENT_LOCALES, consentDir, consentLocale, consentMessages, getConsentMessages } from "../src/messages/index.js"
 
 test("every locale has every English key, none empty", () => {
   const keys = Object.keys(consentMessages.en).sort()
   for (const locale of CONSENT_LOCALES) {
     const messages = consentMessages[locale]
     expect(Object.keys(messages).sort()).toEqual(keys)
-    for (const value of Object.values(messages)) expect(value.trim()).not.toBe("")
+    for (const value of Object.values(messages)) if (typeof value === "string") expect(value.trim()).not.toBe("")
   }
 })
 
@@ -27,4 +27,24 @@ test("an app overrides any message", () => {
   expect(messages.body).toBe("Texto propio.")
   expect(messages.accept).toBe("Aceptar todo")
   expect(consentMessages.es.body).not.toBe("Texto propio.")
+})
+
+test("a catalogue adds a locale and changes one per locale; right-to-left beyond Arabic", () => {
+  const catalog = { de: { title: "Cookies", accept: "Alle akzeptieren" }, "pt-br": { save: "Salvar" }, fr: { reject: "Non merci" } }
+  const de = getConsentMessages("de-AT", {}, catalog)
+  expect(de.accept).toBe("Alle akzeptieren")
+  expect(de.reject).toBe("Reject all")
+  expect(getConsentMessages("pt-BR", {}, catalog).save).toBe("Salvar")
+  expect(getConsentMessages("pt", {}, catalog).save).toBe("Salvar escolhas")
+  expect(getConsentMessages("fr", { accept: "Oui" }, catalog)).toMatchObject({ reject: "Non merci", accept: "Oui" })
+  expect(consentDir("he")).toBe("rtl")
+  expect(consentDir("fa-IR")).toBe("rtl")
+})
+
+test("category text: built in for analytics and ads, from the messages for the rest", () => {
+  const messages = getConsentMessages("en", { categories: { functional: { label: "Functional" }, ads: { label: "Ads", description: "Measure campaigns." } } })
+  expect(categoryMessages(messages, "analytics")).toEqual({ label: "Analytics", ariaLabel: "Analytics cookies", description: undefined })
+  expect(categoryMessages(messages, "ads")).toEqual({ label: "Ads", ariaLabel: "Ads", description: "Measure campaigns." })
+  expect(categoryMessages(messages, "functional").label).toBe("Functional")
+  expect(categoryMessages(messages, "other").label).toBe("other")
 })

@@ -2,39 +2,74 @@
 
 import * as React from "react"
 
+import type { ConsentCategory } from "../categories.js"
 import type { ConsentChoice } from "../choice.js"
-import type { ConsentMessages } from "../messages/index.js"
+import type { ConsentSnapshot } from "../controller.js"
+import { categoryMessages, type ConsentMessages } from "../messages/index.js"
 import { useConsent } from "./provider.js"
-import { defaultSlots, type ConsentBannerSlots } from "./slots.js"
+import { defaultSlots, type ConsentBannerSlots, type ConsentLayout, type ConsentPart, type ConsentPosition } from "./slots.js"
+
+/** What `renderPrompt` gets: everything to draw your own banner. */
+export type ConsentPromptApi = {
+  messages: ConsentMessages
+  categories: readonly ConsentCategory[]
+  snapshot: ConsentSnapshot
+  /** The toggles' current values. */
+  draft: ConsentChoice
+  setCategory: (id: string, granted: boolean) => void
+  /** "Settings" is open. */
+  choosing: boolean
+  setChoosing: (choosing: boolean) => void
+  /** Save the toggles. */
+  save: () => void
+  acceptAll: () => void
+  rejectAll: () => void
+}
 
 export type ConsentBannerProps = {
-  /** The copy (`getConsentMessages(locale, overrides)` from `@anvionixlabs/consent/messages`). */
+  /** The copy (`getConsentMessages(locale, overrides)` from `@anvionixlabs/geo-consent/messages`). */
   messages: ConsentMessages
   /** Where the cookie policy lives. */
   policyHref: string
-  /** The app's components; any left out render as plain HTML. */
+  /** The app's components; any left out render as plain HTML (styled by styles.css when imported). */
   slots?: Partial<ConsentBannerSlots>
   /** `inline` (default): "Settings" shows the toggles inside the banner. `dialog`: in the `Dialog` slot. */
   preferences?: "inline" | "dialog"
   /** `rtl` for Arabic (`consentDir(locale)`); omitted, the page's direction applies. */
   dir?: "ltr" | "rtl"
+  /** Where it sits (default `bottom-right`); `center` is a modal with a backdrop. */
+  position?: ConsentPosition
+  /** `box` (default): a card. `bar`: full width along the edge. */
+  layout?: ConsentLayout
+  /** Added to the root. */
+  className?: string
+  /** Added to each part, after the package's `geo-consent-<part>` class. */
+  classNames?: Partial<Record<ConsentPart, string>>
+  /** Show "Settings" (default true); without it the toggles show only when "Cookie preferences" reopens the banner. */
+  showSettingsButton?: boolean
+  /** The app's logo, before the title (an `<img>` or an icon). */
+  logo?: React.ReactNode
+  /** Draw the whole banner yourself; the package still decides when it shows and what saving does. */
+  renderPrompt?: (prompt: ConsentPromptApi) => React.ReactNode
 }
 
 /**
- * The cookie banner, unstyled: it shows where consent comes first (or the region is unknown) until
- * the visitor chooses, and anywhere after "Cookie preferences" (`controller.open()`). Reject all,
- * Settings and Accept all side by side; Settings shows the two toggles and Save choices.
+ * The cookie banner, unstyled unless styles.css is imported: it shows where consent comes first
+ * (or the region is unknown) until the visitor chooses, and anywhere after "Cookie preferences"
+ * (`controller.open()`). Reject all, Settings and Accept all side by side; Settings shows one
+ * toggle per category and Save choices.
  */
 export function ConsentBanner(props: ConsentBannerProps) {
-  const { snapshot, save, rejectAll, acceptAll } = useConsent()
+  const { snapshot, categories, save, rejectAll, acceptAll } = useConsent()
   if (!snapshot?.bannerOpen) return null
   const initial = snapshot.stored ?? (snapshot.reopened ? snapshot.choice : null)
   return (
     <ConsentPrompt
       key={`${snapshot.reopened}|${JSON.stringify(snapshot.stored)}`}
       {...props}
+      snapshot={snapshot}
+      categories={categories}
       initial={initial}
-      gpc={snapshot.gpc}
       onSave={save}
       onReject={rejectAll}
       onAccept={acceptAll}
@@ -43,69 +78,115 @@ export function ConsentBanner(props: ConsentBannerProps) {
 }
 
 type PromptProps = ConsentBannerProps & {
+  snapshot: ConsentSnapshot
+  categories: readonly ConsentCategory[]
   initial: ConsentChoice | null
-  gpc: boolean
   onSave: (choice: ConsentChoice) => void
   onReject: () => void
   onAccept: () => void
 }
 
-function ConsentPrompt({ messages: m, policyHref, slots, preferences = "inline", dir, initial, onSave, onReject, onAccept }: PromptProps) {
+function draftOf(categories: readonly ConsentCategory[], initial: ConsentChoice | null): ConsentChoice {
+  const draft: ConsentChoice = { analytics: initial?.analytics ?? false, ads: initial?.ads ?? false }
+  for (const { id } of categories) draft[id] = initial?.[id] ?? false
+  return draft
+}
+
+function ConsentPrompt(props: PromptProps) {
+  const { messages: m, policyHref, slots, preferences = "inline", dir, position = "bottom-right", layout = "box", className, classNames = {} } = props
+  const { showSettingsButton = true, logo, renderPrompt, snapshot, categories, initial, onSave, onReject, onAccept } = props
   const S = { ...defaultSlots, ...slots }
+  const cls = (part: ConsentPart, extra?: string) => [`geo-consent-${part}`, classNames[part], extra].filter(Boolean).join(" ")
   const [choosing, setChoosing] = React.useState(Boolean(initial))
-  const [analytics, setAnalytics] = React.useState(initial?.analytics ?? false)
-  const [ads, setAds] = React.useState(initial?.ads ?? false)
+  const [draft, setDraft] = React.useState(() => draftOf(categories, initial))
   const headingId = React.useId()
   const dialogTitleId = React.useId()
-  const analyticsId = React.useId()
-  const adsId = React.useId()
+  const toggleId = React.useId()
+  const setCategory = (id: string, granted: boolean) => setDraft((current) => ({ ...current, [id]: granted }))
+  const saveDraft = () => onSave(draft)
+
+  if (renderPrompt) {
+    return renderPrompt({ messages: m, categories, snapshot, draft, setCategory, choosing, setChoosing, save: saveDraft, acceptAll: onAccept, rejectAll: onReject })
+  }
 
   const choices = (
-    <S.Choices>
-      <S.Toggle id={analyticsId} label={m.analytics} ariaLabel={m.analyticsLabel} checked={analytics} onCheckedChange={setAnalytics} />
-      <S.Toggle id={adsId} label={m.ads} ariaLabel={m.adsLabel} checked={ads} onCheckedChange={setAds} />
+    <S.Choices className={cls("choices")}>
+      {categories.map(({ id }) => {
+        const text = categoryMessages(m, id)
+        return (
+          <S.Toggle
+            key={id}
+            id={`${toggleId}-${id}`}
+            category={id}
+            label={text.label}
+            ariaLabel={text.ariaLabel}
+            description={text.description}
+            checked={draft[id] ?? false}
+            onCheckedChange={(granted) => setCategory(id, granted)}
+            className={cls("toggle")}
+          />
+        )
+      })}
     </S.Choices>
   )
   const saveButton = (
-    <S.Button kind="save" onClick={() => onSave({ analytics, ads })}>
+    <S.Button kind="save" onClick={saveDraft} className={cls("button")}>
       {m.save}
     </S.Button>
   )
   const inline = preferences === "inline"
+  const modal = position === "center"
 
   return (
-    <S.Root role="region" aria-labelledby={headingId} dir={dir}>
-      <S.Header>
-        <S.Title id={headingId}>{m.title}</S.Title>
-        <S.Description>
-          {m.body} <S.Link href={policyHref}>{m.policy}</S.Link>
-        </S.Description>
-      </S.Header>
-      <S.Body>
-        {inline && choosing && choices}
-        <S.Actions>
-          {inline && choosing ? (
-            saveButton
-          ) : (
-            <S.Button kind="choose" onClick={() => setChoosing(true)}>
-              {m.choose}
+    <>
+      {modal && <S.Backdrop className={cls("backdrop")} />}
+      <S.Root
+        role={modal ? "dialog" : "region"}
+        aria-labelledby={headingId}
+        aria-modal={modal ? true : undefined}
+        dir={dir}
+        data-position={position}
+        data-layout={layout}
+        className={cls("root", className)}
+      >
+        <S.Header className={cls("header")}>
+          {logo ? <S.Logo className={cls("logo")}>{logo}</S.Logo> : null}
+          <S.Title id={headingId} className={cls("title")}>
+            {m.title}
+          </S.Title>
+          <S.Description className={cls("description")}>
+            {m.body}{" "}
+            <S.Link href={policyHref} className={cls("link")}>
+              {m.policy}
+            </S.Link>
+          </S.Description>
+        </S.Header>
+        <S.Body className={cls("body")}>
+          {inline && choosing && choices}
+          <S.Actions className={cls("actions")}>
+            {inline && choosing
+              ? saveButton
+              : showSettingsButton && (
+                  <S.Button kind="choose" onClick={() => setChoosing(true)} className={cls("button")}>
+                    {m.choose}
+                  </S.Button>
+                )}
+            {/* Rejecting is exactly as easy and as prominent as accepting: same button, side by side. */}
+            <S.Button kind="reject" onClick={onReject} className={cls("button")}>
+              {m.reject}
             </S.Button>
-          )}
-          {/* Rejecting is exactly as easy and as prominent as accepting: same button, side by side. */}
-          <S.Button kind="reject" onClick={onReject}>
-            {m.reject}
-          </S.Button>
-          <S.Button kind="accept" onClick={onAccept}>
-            {m.accept}
-          </S.Button>
-        </S.Actions>
-      </S.Body>
-      {!inline && (
-        <S.Dialog open={choosing} onOpenChange={setChoosing} titleId={dialogTitleId} title={m.title}>
-          {choices}
-          <S.Actions>{saveButton}</S.Actions>
-        </S.Dialog>
-      )}
-    </S.Root>
+            <S.Button kind="accept" onClick={onAccept} className={cls("button")}>
+              {m.accept}
+            </S.Button>
+          </S.Actions>
+        </S.Body>
+        {!inline && (
+          <S.Dialog open={choosing} onOpenChange={setChoosing} titleId={dialogTitleId} title={m.preferencesTitle} className={cls("dialog")}>
+            {choices}
+            <S.Actions className={cls("actions")}>{saveButton}</S.Actions>
+          </S.Dialog>
+        )}
+      </S.Root>
+    </>
   )
 }

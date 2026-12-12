@@ -1,15 +1,15 @@
 {
-  "name": "@anvionixlabs/consent",
+  "name": "@anvionixlabs/geo-consent",
   "version": "0.1.0",
-  "description": "Cookie consent and Google Consent Mode for Anvionix Labs apps: regions, Global Privacy Control, the consent cookie, Google Tag Manager, an unstyled React banner, messages in six languages and Cloudflare geo helpers.",
+  "description": "Region-aware cookie consent and Google Consent Mode v2: consent regions, Global Privacy Control, the consent cookie, Google Tag Manager, a React banner (slots, headless or styled), a framework-free script, messages in six languages and Cloudflare geo helpers.",
   "license": "MIT",
   "author": "Anvionix Labs",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/AnvionixLabs/consent.git"
+    "url": "git+https://github.com/AnvionixLabs/geo-consent.git"
   },
-  "homepage": "https://github.com/AnvionixLabs/consent#readme",
-  "bugs": "https://github.com/AnvionixLabs/consent/issues",
+  "homepage": "https://github.com/AnvionixLabs/geo-consent#readme",
+  "bugs": "https://github.com/AnvionixLabs/geo-consent/issues",
   "keywords": [
     "cookie consent",
     "consent mode",
@@ -17,10 +17,17 @@
     "google tag manager",
     "global privacy control",
     "react",
-    "cloudflare"
+    "cloudflare",
+    "geo",
+    "region",
+    "wordpress",
+    "shopify"
   ],
   "type": "module",
-  "sideEffects": false,
+  "sideEffects": [
+    "*.css",
+    "./dist/geo-consent.global.js"
+  ],
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "exports": {
@@ -40,6 +47,12 @@
       "types": "./dist/geo/index.d.ts",
       "import": "./dist/geo/index.js"
     },
+    "./dom": {
+      "types": "./dist/dom/index.d.ts",
+      "import": "./dist/dom/index.js"
+    },
+    "./styles.css": "./dist/styles.css",
+    "./global": "./dist/geo-consent.global.js",
     "./package.json": "./package.json"
   },
   "files": [
@@ -54,7 +67,7 @@
   },
   "packageManager": "pnpm@12.26.0",
   "scripts": {
-    "build": "rm -rf dist && tsc -p tsconfig.build.json",
+    "build": "rm -rf dist && tsc -p tsconfig.build.json && node scripts/build-assets.mjs",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
     "test": "vitest run",
@@ -72,6 +85,7 @@
     "@eslint/js": "^10.0.1",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
+    "esbuild": "^0.28.2",
     "eslint": "^10.17.0",
     "eslint-plugin-react-hooks": "^7.1.1",
     "globals": "^17.15.0",
@@ -81,5 +95,7 @@
     "typescript": "~6.0.3",
     "typescript-eslint": "^8.75.0",
     "vitest": "^5.1.2"
-  }
+  },
+  "unpkg": "./dist/geo-consent.global.js",
+  "jsdelivr": "./dist/geo-consent.global.js"
 }

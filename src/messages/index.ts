@@ -1,7 +1,15 @@
 /**
  * The banner's copy in six languages (en, es, fr, pt, ar, zh), plain objects an app can override
- * key by key: `getConsentMessages("fr", { body: "…" })`. Arabic is right-to-left (`consentDir`).
+ * key by key, per locale, and extend with new locales:
+ *
+ *   getConsentMessages("fr", { body: "…" })                       // one locale's override
+ *   getConsentMessages(locale, {}, { de: { title: "Cookies", … } }) // a catalogue: new or changed locales
+ *
+ * Arabic (and any right-to-left language) is `rtl` (`consentDir`).
  */
+
+/** A category's text; `ariaLabel` defaults to `label`, `description` shows under it when given. */
+export type CategoryMessages = { label: string; ariaLabel?: string; description?: string }
 
 export type ConsentMessages = {
   title: string
@@ -15,6 +23,10 @@ export type ConsentMessages = {
   choose: string
   save: string
   accept: string
+  /** The preferences dialog's title (`preferences="dialog"`). */
+  preferencesTitle: string
+  /** Text for an app's own categories (`functional`), and optional descriptions for analytics and ads. */
+  categories?: Readonly<Record<string, CategoryMessages>>
 }
 
 export const CONSENT_LOCALES = ["en", "es", "fr", "pt", "ar", "zh"] as const
@@ -33,6 +45,7 @@ export const consentMessages: Readonly<Record<ConsentLocale, Readonly<ConsentMes
     choose: "Settings",
     save: "Save choices",
     accept: "Accept all",
+    preferencesTitle: "Cookie preferences",
   },
   es: {
     title: "Cookies",
@@ -46,6 +59,7 @@ export const consentMessages: Readonly<Record<ConsentLocale, Readonly<ConsentMes
     choose: "Configuración",
     save: "Guardar opciones",
     accept: "Aceptar todo",
+    preferencesTitle: "Preferencias de cookies",
   },
   fr: {
     title: "Cookies",
@@ -59,6 +73,7 @@ export const consentMessages: Readonly<Record<ConsentLocale, Readonly<ConsentMes
     choose: "Paramètres",
     save: "Enregistrer mes choix",
     accept: "Tout accepter",
+    preferencesTitle: "Préférences en matière de cookies",
   },
   pt: {
     title: "Cookies",
@@ -72,6 +87,7 @@ export const consentMessages: Readonly<Record<ConsentLocale, Readonly<ConsentMes
     choose: "Configurações",
     save: "Salvar escolhas",
     accept: "Aceitar tudo",
+    preferencesTitle: "Preferências de cookies",
   },
   ar: {
     title: "ملفات تعريف الارتباط",
@@ -85,6 +101,7 @@ export const consentMessages: Readonly<Record<ConsentLocale, Readonly<ConsentMes
     choose: "الإعدادات",
     save: "حفظ الاختيارات",
     accept: "قبول الكل",
+    preferencesTitle: "تفضيلات ملفات تعريف الارتباط",
   },
   zh: {
     title: "Cookie",
@@ -98,21 +115,50 @@ export const consentMessages: Readonly<Record<ConsentLocale, Readonly<ConsentMes
     choose: "设置",
     save: "保存选择",
     accept: "全部接受",
+    preferencesTitle: "Cookie 偏好设置",
   },
 }
 
 /** `pt-BR` → `pt`, `zh-Hans` → `zh`; English for anything else. */
 export function consentLocale(locale: string | null | undefined): ConsentLocale {
-  const base = (locale ?? "").toLowerCase().split(/[-_]/)[0] as ConsentLocale
+  const base = baseLanguage(locale) as ConsentLocale
   return CONSENT_LOCALES.includes(base) ? base : "en"
 }
 
-/** The text direction for a locale: `rtl` for Arabic. */
-export function consentDir(locale: string | null | undefined): "ltr" | "rtl" {
-  return consentLocale(locale) === "ar" ? "rtl" : "ltr"
+function baseLanguage(locale: string | null | undefined): string {
+  return (locale ?? "").toLowerCase().split(/[-_]/)[0] ?? ""
 }
 
-/** The messages for a locale, with the app's overrides on top. */
-export function getConsentMessages(locale: string | null | undefined, overrides: Partial<ConsentMessages> = {}): ConsentMessages {
-  return { ...consentMessages[consentLocale(locale)], ...overrides }
+const RTL = ["ar", "he", "fa", "ur", "ps", "yi", "dv", "ckb", "sd", "ug"]
+
+/** The text direction for a locale: `rtl` for Arabic, Hebrew, Persian, Urdu and the other right-to-left languages. */
+export function consentDir(locale: string | null | undefined): "ltr" | "rtl" {
+  return RTL.includes(baseLanguage(locale)) ? "rtl" : "ltr"
+}
+
+/** Per-locale messages an app adds or changes: `{ de: {…}, "pt-br": { accept: "…" } }`. */
+export type ConsentCatalog = Readonly<Record<string, Partial<ConsentMessages>>>
+
+/**
+ * The messages for a locale: the built-in language (English for one the package doesn't ship),
+ * then the catalogue's entry for the base language and for the full locale, then `overrides`.
+ */
+export function getConsentMessages(locale: string | null | undefined, overrides: Partial<ConsentMessages> = {}, catalog: ConsentCatalog = {}): ConsentMessages {
+  const full = (locale ?? "").toLowerCase().replace("_", "-")
+  const merged: ConsentMessages = {
+    ...consentMessages[consentLocale(locale)],
+    ...catalog[baseLanguage(locale)],
+    ...(full && full !== baseLanguage(locale) ? catalog[full] : undefined),
+    ...overrides,
+  }
+  return merged
+}
+
+/** A category's label, screen-reader label and description, from the messages. */
+export function categoryMessages(messages: ConsentMessages, id: string): Required<Pick<CategoryMessages, "label" | "ariaLabel">> & { description?: string } {
+  const own = messages.categories?.[id]
+  const builtIn =
+    id === "analytics" ? { label: messages.analytics, ariaLabel: messages.analyticsLabel } : id === "ads" ? { label: messages.ads, ariaLabel: messages.adsLabel } : { label: id, ariaLabel: id }
+  const label = own?.label ?? builtIn.label
+  return { label, ariaLabel: own?.ariaLabel ?? (own?.label ? own.label : builtIn.ariaLabel), description: own?.description }
 }

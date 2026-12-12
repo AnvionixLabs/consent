@@ -1,0 +1,34 @@
+name: Bug report
+description: Something in @anvionixlabs/geo-consent doesn't work as documented.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Security problems go to SECURITY.md (private reporting), never here.
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      placeholder: "@anvionixlabs/geo-consent@0.1.0"
+    validations:
+      required: true
+  - type: dropdown
+    id: entry
+    attributes:
+      label: Where
+      options: [core, react, dom / script, styles.css, messages, geo, other]
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what you expected
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How to reproduce
+      description: The smallest config or code that shows it; browser, region (country/subdivision) and whether Global Privacy Control is on.
+    validations:
+      required: true

@@ -1,42 +1,51 @@
-# @anvionixlabs/consent
+# @anvionixlabs/geo-consent
 
-Cookie consent and Google Consent Mode v2 for Anvionix Labs apps: one implementation of the consent regions, Global
-Privacy Control, the consent cookie, Google Tag Manager loading, ad attribution under consent, an unstyled React
-banner, its copy in six languages and Cloudflare geo helpers.
+Region-aware cookie consent and Google Consent Mode v2: the consent regions, Global Privacy Control, the consent
+cookie, Google Tag Manager loading, ad attribution under consent, a React banner (your components, a ready-made look,
+or fully headless), a framework-free script for WordPress, Shopify and static sites, the copy in six languages and
+Cloudflare geo helpers.
+
+> **Not legal advice.** This package is a tool, not a compliance guarantee. You are responsible for your own
+> compliance: which regions ask first, which categories you offer, what your banner and cookie policy say. Check them
+> with your own counsel.
 
 The package holds no app names, ids, domains or URLs: every app passes its own (domain, cookie names, GTM container,
 policy link, components).
 
 | Entry point | What it holds | Needs |
 | --- | --- | --- |
-| `@anvionixlabs/consent` | Policy, the stored choice, Consent Mode, GTM, attribution, `createConsentController` | nothing (framework-free) |
-| `@anvionixlabs/consent/react` | `ConsentProvider`, `useConsent()`, `ConsentBanner` (unstyled, slots), `ConsentDefaults`, `useGeo` | React 18+ |
-| `@anvionixlabs/consent/messages` | The banner's copy: en, es, fr, pt, ar (right-to-left), zh | nothing |
-| `@anvionixlabs/consent/geo` | Cloudflare location for Workers and servers, the location cookie, a browser store | nothing |
+| `@anvionixlabs/geo-consent` | Policy, categories, the stored choice, Consent Mode, GTM, attribution, `createConsentController` | nothing (framework-free) |
+| `@anvionixlabs/geo-consent/react` | `ConsentProvider`, `useConsent()` (headless), `ConsentBanner`, `ConsentDefaults`, `useGeo` | React 18+ |
+| `@anvionixlabs/geo-consent/dom` | `mountConsentBanner`: the banner without React | nothing |
+| `@anvionixlabs/geo-consent/styles.css` | An optional ready-made look, branded with CSS custom properties | nothing |
+| `@anvionixlabs/geo-consent/messages` | The banner's copy: en, es, fr, pt, ar (right-to-left), zh; add your own | nothing |
+| `@anvionixlabs/geo-consent/geo` | Cloudflare location for Workers and servers, the location cookie, a browser store | nothing |
+| `dist/geo-consent.global.js` | A `<script>` build: the `AnvionixGeoConsent` global | nothing |
 
 ## Install
 
 ```sh
-pnpm add @anvionixlabs/consent   # or npm install @anvionixlabs/consent
+pnpm add @anvionixlabs/geo-consent   # or npm install @anvionixlabs/geo-consent
 ```
 
-ESM with TypeScript types. React is an optional peer dependency (only `/react` uses it).
+ESM with TypeScript types. React is an optional peer dependency (only `/react` uses it). No bundler? See
+[Sites without React](#sites-without-react-wordpress-shopify-static).
 
 ## How regions work
 
 Where the law asks for consent first, analytics and advertising are **denied until the visitor chooses**, and no Google
-script loads before a choice grants one (Consent Mode "basic"). That is `CONSENT_REQUIRED_REGIONS`: the 30 EEA
-countries, the United Kingdom, Switzerland and Quebec (`CA-QC`), in the ISO 3166 form Consent Mode's `region` takes.
+script loads before a choice grants one (Consent Mode "basic"). By default that is `CONSENT_REQUIRED_REGIONS`: the 30
+EEA countries, the United Kingdom, Switzerland and Quebec (`CA-QC`), in the ISO 3166 form Consent Mode's `region` takes.
 
 Everywhere else analytics and advertising are **on by default**, no banner shows, and "Cookie preferences" (your link
 calling `controller.open()`) lets the visitor turn them off.
 
-- A visitor whose location is **unknown** is treated as needing consent.
+- A visitor whose location is **unknown** is treated as needing consent (`requireConsentWhenUnknown: true`, the
+  default).
 - A **stored choice always wins**, in every region.
 - `CONSENT_REQUIRED_LATER` lists regions whose law is coming; it is empty for now. India (`IN`) goes there, then into
   `CONSENT_REQUIRED_REGIONS`, before the consent duties of the DPDP Act apply.
-- An app may pass a longer list (`regions` in the controller config and `ConsentDefaults`), never a shorter one without
-  a legal reason.
+- Your app can replace the list (`regions`) or extend it (`extraRegions`); see [Policy](#policy-regions-and-categories).
 
 Two layers apply the regions: `ConsentDefaults` in `<head>` sets Google's defaults by Google's own reading of the
 location (`gtag('consent', 'default', …)` with `region`), and the controller decides the banner and tag loading from the
@@ -45,15 +54,15 @@ location your app passes (a Worker cookie, your API's reading of the request).
 ## Global Privacy Control
 
 When the browser sends GPC (`navigator.globalPrivacyControl === true`) advertising is **off by default everywhere**:
-the head defaults deny the `ad_*` signals, the defaults outside the consent regions are analytics only, and "Accept all"
-grants analytics only. The visitor can still turn advertising on under "Settings". Attribution click ids are never
-stored without advertising consent.
+the head defaults deny the `ad_*` signals, the defaults outside the consent regions leave advertising off, and "Accept
+all" grants everything but advertising (any category with `gpc: true`). The visitor can still turn it on under
+"Settings". Attribution click ids are never stored without advertising consent.
 
 ## The stored choice
 
-One cookie, shared by the app's site and dashboard: URI-encoded JSON `{"v":1,"analytics":bool,"ads":bool,"ts":<ms>}`,
-kept 365 days, `SameSite=Lax`, `Secure` on https, on `.<domain>` when the page is on the app's domain or a subdomain
-(host-only elsewhere, e.g. localhost or a white-label domain).
+One cookie, shared by the app's site and dashboard: URI-encoded JSON `{"v":1,"analytics":bool,"ads":bool,"ts":<ms>}`
+(plus one boolean per category you add), kept 365 days, `SameSite=Lax`, `Secure` on https, on `.<domain>` when the page
+is on the app's domain or a subdomain (host-only elsewhere, e.g. localhost or a white-label domain).
 
 Cookie names come from the app: `cookieNames("xy")` gives `xy_consent` (the choice), `xy_attr` (ad attribution) and
 `xy_geo` (the location). An app that already has users keeps its names: `cookieNames("xy", { consent: "old_consent" })`.
@@ -66,7 +75,7 @@ your `onWithdraw` hook, and reloads the page so no tag keeps running with the ol
 
 ```ts
 // lib/consent.ts in the app (or its shared UI package)
-import { cookieNames, createConsentController } from "@anvionixlabs/consent"
+import { cookieNames, createConsentController } from "@anvionixlabs/geo-consent"
 
 export const GTM_ID = process.env.NEXT_PUBLIC_GTM_ID ?? ""
 export const COOKIES = cookieNames("xy")
@@ -76,7 +85,7 @@ export const consent = createConsentController({
   domain: "example.com",      // shared across the site and app.example.com; "" = host-only
   cookies: COOKIES,
   gtmId: GTM_ID,              // "" = no Google script ever loads
-  // regions: [...CONSENT_REQUIRED_REGIONS, "IN"],
+  // extraRegions: ["IN"],
   // extraTrackingCookies: ["_fbp"],
 })
 
@@ -89,12 +98,38 @@ export const openCookiePreferences = () => consent.open()
 | `domain` | The app's domain; the choice is shared on it and its subdomains. Empty = host-only. |
 | `cookies` | `cookieNames(prefix, overrides?)`. |
 | `gtmId` | The GTM container id. Empty = never load Google Tag Manager. |
-| `regions` | Where consent comes first. Default `CONSENT_REQUIRED_REGIONS`. |
+| `regions` / `extraRegions` | Replace / extend where consent comes first (default `CONSENT_REQUIRED_REGIONS`). |
+| `requireConsentWhenUnknown` | Ask first when the location is unknown (default `true`). |
+| `categories` | What the visitor chooses, mapped to Consent Mode signals (default analytics and ads). |
 | `extraTrackingCookies` | More cookie names to delete on withdrawal. |
 
 Controller: `setGeo(geo)`, `open()`, `close()`, `save(choice)`, `acceptAll()`, `rejectAll()`, `onConsent(fn)`,
-`onWithdraw(fn)`, and `subscribe` / `getSnapshot` / `getServerSnapshot` for `useSyncExternalStore` or any other
-framework.
+`onWithdraw(fn)`, `categories`, and `subscribe` / `getSnapshot` / `getServerSnapshot` for `useSyncExternalStore` or
+any other framework.
+
+### Policy: regions and categories
+
+```ts
+import { CONSENT_REQUIRED_REGIONS, DEFAULT_CATEGORIES, createConsentController } from "@anvionixlabs/geo-consent"
+
+const policy = {
+  extraRegions: ["IN"],                       // or regions: [...CONSENT_REQUIRED_REGIONS, "US-CA"]
+  requireConsentWhenUnknown: true,
+  categories: [
+    ...DEFAULT_CATEGORIES,                    // analytics → analytics_storage; ads → ad_storage, ad_user_data, ad_personalization
+    { id: "functional", signals: ["functionality_storage", "personalization_storage"] },
+  ],
+}
+
+export const consent = createConsentController({ domain: "example.com", cookies, gtmId, ...policy })
+// and in <head>: <ConsentDefaults policy={policy} />
+```
+
+Each category is `{ id, signals, gpc? }`: `id` is its key in the stored choice (lowercase, digits, `_`); `signals`
+are the Consent Mode signals it grants; `gpc: true` means Global Privacy Control declines it by default. A signal no
+category owns is denied (for the four `ad_*` / `analytics_storage` signals) or left granted (`functionality_storage`,
+`security_storage`). The choice always has `analytics` and `ads` (false when you don't offer them). Labels and
+descriptions come from the messages (`categories.<id>`, below). Pass the same policy to `ConsentDefaults`.
 
 ## Usage in a Next.js app
 
@@ -102,7 +137,7 @@ framework.
 
 ```tsx
 // app/[locale]/layout.tsx (a server component)
-import { ConsentDefaults } from "@anvionixlabs/consent/react"
+import { ConsentDefaults } from "@anvionixlabs/geo-consent/react"
 import { GTM_ID } from "@/lib/consent"
 
 export default function Layout({ children }: { children: React.ReactNode }) {
@@ -118,42 +153,6 @@ export default function Layout({ children }: { children: React.ReactNode }) {
 }
 ```
 
-### The banner, in your design system
-
-`ConsentBanner` renders through slots. Leave a slot out and it renders as plain, unstyled HTML; pass your own
-components to match your app. Each slot receives what it needs for accessibility (`role`, `aria-labelledby`, `id`,
-`dir`); pass those through.
-
-```tsx
-"use client"
-import { ConsentBanner, type ConsentBannerSlots } from "@anvionixlabs/consent/react"
-import { Button } from "@/components/ui/button"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
-import { Switch } from "@/components/ui/switch"
-
-export const bannerSlots: Partial<ConsentBannerSlots> = {
-  Root: ({ children, ...props }) => <Card {...props} className="fixed end-4 bottom-4 z-50 w-80">{children}</Card>,
-  Header: CardHeader,
-  Title: ({ id, children }) => <CardTitle><h2 id={id}>{children}</h2></CardTitle>,
-  Description: CardDescription,
-  Link: ({ href, children }) => <a href={href} target="_blank" rel="noreferrer" className="underline">{children}</a>,
-  Body: CardContent,
-  Toggle: ({ id, label, ariaLabel, checked, onCheckedChange }) => (
-    <div className="flex justify-between">
-      <label htmlFor={id}>{label}</label>
-      <Switch id={id} aria-label={ariaLabel} checked={checked} onCheckedChange={onCheckedChange} />
-    </div>
-  ),
-  // Reject and Accept must look the same: rejecting is as easy and as prominent as accepting.
-  Button: ({ kind, onClick, children }) => (
-    <Button variant={kind === "choose" || kind === "save" ? "outline" : "default"} onClick={onClick}>{children}</Button>
-  ),
-}
-```
-
-`preferences="dialog"` puts the toggles in the `Dialog` slot (`open`, `onOpenChange`, `titleId`, `title`) instead of
-inside the banner.
-
 ### Marketing site (static, on a Cloudflare Worker)
 
 The Worker sets the location cookie on the pages it serves and answers `/__geo` for the rest (see "Geo" below); the
@@ -161,12 +160,12 @@ browser reads it with a geo store.
 
 ```tsx
 "use client"
-import { landingAttribution, attributionCookie, type ConsentChoice } from "@anvionixlabs/consent"
-import { createGeoStore } from "@anvionixlabs/consent/geo"
-import { consentDir, getConsentMessages } from "@anvionixlabs/consent/messages"
-import { ConsentBanner, ConsentProvider, useGeo } from "@anvionixlabs/consent/react"
+import { attributionCookie, landingAttribution, type ConsentChoice } from "@anvionixlabs/geo-consent"
+import { createGeoStore } from "@anvionixlabs/geo-consent/geo"
+import { consentDir, getConsentMessages } from "@anvionixlabs/geo-consent/messages"
+import { ConsentBanner, ConsentProvider, useGeo } from "@anvionixlabs/geo-consent/react"
+import "@anvionixlabs/geo-consent/styles.css"
 import { consent, COOKIES } from "@/lib/consent"
-import { bannerSlots } from "@/components/consent-slots"
 
 const geoStore = createGeoStore({ cookie: COOKIES.geo, path: "/__geo" })
 const landing = typeof window === "undefined" ? null : landingAttribution(new URL(window.location.href))
@@ -187,12 +186,7 @@ export function SiteConsent({ locale }: { locale: string }) {
   const geo = useGeo(geoStore)
   return (
     <ConsentProvider controller={consent} geo={geo} onConsent={storeAttribution}>
-      <ConsentBanner
-        messages={getConsentMessages(locale)}
-        dir={consentDir(locale)}
-        policyHref={`/${locale}/legal/cookies/`}
-        slots={bannerSlots}
-      />
+      <ConsentBanner messages={getConsentMessages(locale)} dir={consentDir(locale)} policyHref={`/${locale}/legal/cookies/`} />
     </ConsentProvider>
   )
 }
@@ -203,8 +197,8 @@ export function SiteConsent({ locale }: { locale: string }) {
 ```tsx
 "use client"
 import { useQuery } from "@tanstack/react-query"
-import { getConsentMessages } from "@anvionixlabs/consent/messages"
-import { ConsentBanner, ConsentProvider } from "@anvionixlabs/consent/react"
+import { getConsentMessages } from "@anvionixlabs/geo-consent/messages"
+import { ConsentBanner, ConsentProvider } from "@anvionixlabs/geo-consent/react"
 import { consent } from "@/lib/consent"
 import { bannerSlots } from "@/components/consent-slots"
 import { shellQuery } from "@/lib/queries/shell"
@@ -221,28 +215,180 @@ export function DashboardConsent({ locale }: { locale: string }) {
 }
 ```
 
-Pass `geo={undefined}` while the location is being found out (nothing happens yet) and `null` when it is unknown (the
-banner asks). Server code reads the choice with `readConsent(cookieHeader, COOKIES.consent)`.
+Pass `geo={undefined}` while the location is being found out (nothing happens yet) and `null` when it is unknown.
+Server code reads the choice with `readConsent(cookieHeader, COOKIES.consent)?.choice`.
+
+## Customise for your brand
+
+Four levels, from least to most control.
+
+### 1. CSS variables (with the ready-made look)
+
+Import `@anvionixlabs/geo-consent/styles.css` (or link `dist/styles.css`) and set the custom properties on `:root` or any
+ancestor. Light and dark follow `prefers-color-scheme`; `data-theme="light"` or `"dark"` on an ancestor (or the banner)
+forces one. Positions use logical properties, so right-to-left pages mirror; reduced motion turns the animation off.
+"Accept all" and "Reject all" share one look.
+
+```css
+:root {
+  --consent-bg: #fffaf3;
+  --consent-fg: #1f1300;
+  --consent-muted: #f6ead8;
+  --consent-accent: #c2410c;
+  --consent-accent-fg: #ffffff;
+  --consent-border: #ead7bb;
+  --consent-radius: 16px;
+  --consent-font: "Inter", system-ui, sans-serif;
+  --consent-shadow: 0 12px 40px rgb(0 0 0 / 0.18);
+  --consent-z: 1000;
+  --consent-space: 18px;        /* the spacing unit */
+  --consent-max-width: 420px;   /* the box's width */
+}
+```
+
+Banner props for placement and hooks into your own CSS:
+
+| Prop | Values |
+| --- | --- |
+| `position` | `bottom-right` (default), `bottom-left`, `bottom`, `top`, `center` (a modal with a backdrop) |
+| `layout` | `box` (default, a card) or `bar` (full width along the edge) |
+| `className` / `classNames` | Extra classes on the root / per part (`root`, `backdrop`, `logo`, `header`, `title`, `description`, `link`, `body`, `choices`, `toggle`, `actions`, `button`, `dialog`) |
+| `showSettingsButton` | `false` hides "Settings" (the toggles then show only when "Cookie preferences" reopens it) |
+| `logo` | Any node before the title, e.g. `<img src="/logo.svg" alt="Brand" />` |
+| `preferences` | `inline` (default) or `dialog` (the toggles in the `Dialog` slot) |
+
+Every part carries a `geo-consent-<part>` class (buttons also `geo-consent-button--accept|reject|choose|save`), so you
+can write your own CSS instead of importing ours.
+
+### 2. Slots: your design system's components
+
+Pass your components for any part; the rest render as plain HTML. Each slot receives what it needs for
+accessibility (`role`, `aria-labelledby`, `aria-modal`, `id`, `dir`) and a `className`; pass the props through.
+
+```tsx
+"use client"
+import type { ConsentBannerSlots } from "@anvionixlabs/geo-consent/react"
+import { Button } from "@/components/ui/button"
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { Switch } from "@/components/ui/switch"
+
+export const bannerSlots: Partial<ConsentBannerSlots> = {
+  Root: ({ children, className: _ignored, ...props }) => <Card {...props} className="fixed end-4 bottom-4 z-50 w-80">{children}</Card>,
+  Header: CardHeader,
+  Title: ({ id, children }) => <CardTitle><h2 id={id}>{children}</h2></CardTitle>,
+  Description: CardDescription,
+  Link: ({ href, children }) => <a href={href} target="_blank" rel="noreferrer" className="underline">{children}</a>,
+  Body: CardContent,
+  Toggle: ({ id, label, ariaLabel, description, checked, onCheckedChange }) => (
+    <div className="flex justify-between">
+      <label htmlFor={id}>{label}</label>
+      <Switch id={id} aria-label={ariaLabel} checked={checked} onCheckedChange={onCheckedChange} />
+      {description && <p className="text-sm">{description}</p>}
+    </div>
+  ),
+  // Reject and Accept must look the same: rejecting is as easy and as prominent as accepting.
+  Button: ({ kind, onClick, children }) => (
+    <Button variant={kind === "choose" || kind === "save" ? "outline" : "default"} onClick={onClick}>{children}</Button>
+  ),
+}
+```
+
+### 3. `renderPrompt`: draw the whole banner
+
+The package still decides when it shows and what saving does; you draw everything.
+
+```tsx
+<ConsentBanner
+  messages={messages}
+  policyHref="/cookies"
+  renderPrompt={({ messages, categories, draft, setCategory, choosing, setChoosing, save, acceptAll, rejectAll }) => (
+    <MyBanner /* … */ />
+  )}
+/>
+```
+
+### 4. Headless: build your own UI with `useConsent()`
+
+```tsx
+import { useConsent } from "@anvionixlabs/geo-consent/react"
+
+function MyConsent() {
+  const { snapshot, categories, acceptAll, rejectAll, save, open } = useConsent()
+  if (!snapshot?.bannerOpen) return null
+  // snapshot: { geo, stored, choice, reopened, bannerOpen, gpc }; save({ analytics: true, ads: false, … })
+  return <MyDialog categories={categories} onAccept={acceptAll} onReject={rejectAll} onSave={save} />
+}
+```
+
+Inside `<ConsentProvider controller={consent} geo={geo}>`. Outside React, the controller's `subscribe` /
+`getSnapshot` give the same.
 
 ## Messages
 
 ```ts
-import { getConsentMessages, consentDir, consentMessages, CONSENT_LOCALES } from "@anvionixlabs/consent/messages"
+import { consentDir, getConsentMessages } from "@anvionixlabs/geo-consent/messages"
 
-getConsentMessages("pt-BR")                                // Portuguese; unknown locales fall back to English
-getConsentMessages("fr", { body: "Votre propre texte." })   // override any key
-consentDir("ar")                                           // "rtl"
+getConsentMessages("pt-BR")                                  // Portuguese; unknown locales fall back to English
+getConsentMessages("fr", { body: "Votre propre texte." })     // override any key for this locale
+consentDir("ar")                                             // "rtl" (also he, fa, ur, …)
+
+// Per-locale overrides and new locales: a catalogue, merged over the built-in language.
+const catalog = {
+  de: { title: "Cookies", body: "…", policy: "Cookie-Richtlinie", analytics: "Statistik", analyticsLabel: "Statistik-Cookies",
+        ads: "Werbung", adsLabel: "Werbe-Cookies", reject: "Alle ablehnen", choose: "Einstellungen",
+        save: "Auswahl speichern", accept: "Alle akzeptieren", preferencesTitle: "Cookie-Einstellungen" },
+  fr: { reject: "Non merci" },
+  "pt-br": { save: "Salvar" },                              // a full locale beats its language
+}
+getConsentMessages(locale, {}, catalog)
 ```
 
 Keys: `title`, `body`, `policy`, `analytics`, `analyticsLabel`, `ads`, `adsLabel`, `reject`, `choose`, `save`,
-`accept`. The default `body` mentions only language among remembered preferences; override it when your app keeps
-more (currency, theme).
+`accept`, `preferencesTitle`, and `categories` for your own categories (and optional descriptions for analytics and
+ads): `{ categories: { functional: { label: "Functional", ariaLabel: "Functional cookies", description: "…" } } }`.
+
+**Adding a locale:** put a full entry (every key above) in the catalogue under its language code; a locale the
+package doesn't ship starts from English, so any key you leave out shows in English. Right-to-left languages get
+`dir="rtl"` from `consentDir`.
+
+The default `body` mentions only language among remembered preferences; override it when your app keeps more
+(currency, theme).
+
+## Sites without React (WordPress, Shopify, static)
+
+One `<script>` and the stylesheet, from a CDN (pin the version):
+
+```html
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@anvionixlabs/geo-consent@0.1.0/dist/styles.css">
+<script src="https://cdn.jsdelivr.net/npm/@anvionixlabs/geo-consent@0.1.0/dist/geo-consent.global.js"></script>
+<script>
+  window.siteConsent = AnvionixGeoConsent.init({
+    cookiePrefix: "xy",                 // xy_consent, xy_attr, xy_geo
+    domain: "example.com",              // omit for host-only
+    gtmId: "GTM-XXXX",                  // omit: no Google script
+    policyHref: "/cookie-policy/",
+    geoPath: "/__geo",                  // or geo: { country: "DE" } when the page knows; none = unknown (asks)
+    position: "bottom",
+    layout: "bar",
+    logoUrl: "/logo.svg",
+    // locale: "fr", messages: { accept: "OK" }, catalog: { … }, extraRegions: ["IN"], categories: [ … ]
+  })
+</script>
+<a href="#" onclick="siteConsent.open(); return false">Cookie preferences</a>
+```
+
+(unpkg works the same: `https://unpkg.com/@anvionixlabs/geo-consent@0.1.0/dist/geo-consent.global.js`.) Put the Consent
+Mode defaults before any Google tag: copy the output of `consentDefaultsScript()` into an inline `<script>` in
+`<head>`, or render it server-side.
+
+With a bundler but no React, `mountConsentBanner(controller, { messages, policyHref, … })` from
+`@anvionixlabs/geo-consent/dom` draws the same banner (same classes, same `styles.css`).
 
 ## Geo (Workers and servers)
 
 ```ts
 // A Cloudflare Worker in front of the site
-import { geoResponse, withGeo } from "@anvionixlabs/consent/geo"
+import { geoResponse, withGeo } from "@anvionixlabs/geo-consent/geo"
 
 const GEO = { cookie: "xy_geo" }
 
@@ -272,9 +418,16 @@ pnpm lint && pnpm typecheck && pnpm test && pnpm build
 CI (`.github/workflows/ci.yml`) runs the same on every pull request and push to `main`. Dependabot opens one grouped pull
 request a week for the package's own dependencies and the workflow actions.
 
+## Maintenance
+
+Built and maintained for Anvionix Labs' own apps, and open to everyone. Issues and pull requests are welcome; there is
+no promise of support or response time. Versions follow [Semantic Versioning](https://semver.org/): breaking changes
+only in a new major (or, before 1.0, a new minor), each listed in [CHANGELOG.md](CHANGELOG.md). Security issues: see
+[SECURITY.md](SECURITY.md), never a public issue.
+
 ## Publishing
 
-Releases go to npm as `@anvionixlabs/consent` with provenance, from GitHub Actions with npm **trusted publishing**
+Releases go to npm as `@anvionixlabs/geo-consent` with provenance, from GitHub Actions with npm **trusted publishing**
 (OIDC; no `NPM_TOKEN` anywhere).
 
 ### First publish (manual, once)
@@ -289,13 +442,13 @@ pnpm --dir <repo> install && pnpm --dir <repo> build && pnpm --dir <repo> publis
 
 (`prepublishOnly` also runs lint, typecheck and tests. A local publish has no provenance; that's expected for the
 first version.) Then on npmjs.com → the package → Settings → **Trusted publishing**: add GitHub Actions with
-organization `AnvionixLabs`, repository `consent`, workflow `publish.yml`, no environment. Optionally set "Require
+organization `AnvionixLabs`, repository `geo-consent`, workflow `publish.yml`, no environment. Optionally set "Require
 two-factor authentication and disallow tokens".
 
 ### Every later release
 
-1. Update `version` in `package.json` and add the version's notes to `CHANGELOG.md` (what changed, for the apps
-   that upgrade).
+1. Update `version` in `package.json` (and `version` in `src/global.ts`) and add the version's notes to `CHANGELOG.md`
+   (what changed, for the apps that upgrade).
 2. Merge to `main`, then tag and push: `git tag v0.2.0 && git push origin v0.2.0`.
 3. `.github/workflows/publish.yml` checks that the tag matches `package.json`, runs lint, typecheck, tests and build,
    and publishes with `--provenance`. Create a GitHub release for the tag with the same notes.

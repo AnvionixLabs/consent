@@ -7,23 +7,23 @@
  * withdrawal clears the tracking cookies and reloads the page.
  *
  * `subscribe` / `getSnapshot` / `getServerSnapshot` fit React's `useSyncExternalStore`
- * (`@anvionixlabs/consent/react` wraps them); any other framework can use them directly.
+ * (`@anvionixlabs/geo-consent/react` wraps them); any other framework can use them directly.
  */
-import { acceptAll, allowsTags, choiceInForce, consentSignals, isRevoke, rejectAll, showBanner, type ConsentChoice } from "./choice.js"
+import { checkCategories, type ConsentCategory } from "./categories.js"
+import { acceptAll, allowsTags, choiceInForce, consentSignals, isRevoke, normalizeChoice, rejectAll, showBanner, type ConsentChoice } from "./choice.js"
 import { expireCookie, readCookie, trackingCookieNames } from "./cookies.js"
 import { gtag, loadTagManager } from "./gtm.js"
-import { CONSENT_REQUIRED_REGIONS, globalPrivacyControl, type Geo } from "./policy.js"
+import { globalPrivacyControl, resolvePolicy, type ConsentPolicy, type Geo } from "./policy.js"
 import { consentCookie, parseConsent, type CookieNames } from "./storage.js"
 
-export type ConsentConfig = {
+/** The app's settings, with its consent policy (`regions`, `extraRegions`, `requireConsentWhenUnknown`, `categories`). */
+export type ConsentConfig = ConsentPolicy & {
   /** The app's shared domain (`example.com`): the choice is shared across it and its subdomains. Empty = host-only. */
   domain: string
   /** The app's cookie names (`cookieNames(prefix)`). */
   cookies: CookieNames
   /** The GTM container (`GTM-XXXX`). Empty = no Google script ever loads. */
   gtmId?: string
-  /** Where consent comes first; defaults to CONSENT_REQUIRED_REGIONS. */
-  regions?: readonly string[]
   /** More cookies to delete on withdrawal, besides Google's, Clarity's and the attribution cookie. */
   extraTrackingCookies?: readonly string[]
 }
@@ -56,6 +56,8 @@ type WithdrawListener = (previous: ConsentChoice, next: ConsentChoice) => void
 
 export type ConsentController = {
   readonly config: Readonly<ConsentConfig>
+  /** The categories the visitor chooses (the policy's, else analytics and ads). */
+  readonly categories: readonly ConsentCategory[]
   subscribe(listener: Listener): () => void
   getSnapshot(): ConsentSnapshot | null
   getServerSnapshot(): null
@@ -90,7 +92,9 @@ function cookiesOf(env: ConsentEnvironment | null): string {
 
 export function createConsentController(config: ConsentConfig, environment?: () => ConsentEnvironment | null): ConsentController {
   const env = environment ?? browser
-  const regions = config.regions ?? CONSENT_REQUIRED_REGIONS
+  const resolved = resolvePolicy(config)
+  checkCategories(resolved.categories)
+  const policy: ConsentPolicy = { regions: resolved.regions, requireConsentWhenUnknown: resolved.requireConsentWhenUnknown, categories: resolved.categories }
   const listeners = new Set<Listener>()
   const choiceListeners = new Set<ChoiceListener>()
   const withdrawListeners = new Set<WithdrawListener>()
@@ -103,7 +107,7 @@ export function createConsentController(config: ConsentConfig, environment?: () 
   const gpc = () => globalPrivacyControl(env()?.navigator)
   const storedChoice = (): ConsentChoice | null => {
     const stored = parseConsent(readCookie(cookiesOf(env()), config.cookies.consent))
-    return stored ? { analytics: stored.analytics, ads: stored.ads } : null
+    return stored ? normalizeChoice(stored.choice, policy) : null
   }
   const emit = (choice: ConsentChoice) => choiceListeners.forEach((listener) => listener(choice))
   const loadTags = (choice: ConsentChoice) => {
@@ -114,28 +118,29 @@ export function createConsentController(config: ConsentConfig, environment?: () 
   function apply() {
     if (applied || geo === undefined || !env()) return
     const stored = storedChoice()
-    const choice = choiceInForce(stored, geo, gpc(), regions)
+    const choice = choiceInForce(stored, geo, gpc(), policy)
     // No choice yet (consent first, or the region unknown): the banner asks; a later location may still apply defaults.
     if (!choice) return
     applied = true
-    if (stored) gtag("consent", "update", consentSignals(stored))
+    if (stored) gtag("consent", "update", consentSignals(stored, policy))
     emit(choice)
     loadTags(choice)
   }
 
-  function save(choice: ConsentChoice) {
+  function save(next: ConsentChoice) {
+    const choice = normalizeChoice(next, policy)
     const current = env()
     if (!current) return
     const { document: doc, location: loc } = current
     // Outside the consent regions the defaults were already on: turning them off is a withdrawal too.
-    const previous = choiceInForce(storedChoice(), geo ?? null, gpc(), regions)
+    const previous = choiceInForce(storedChoice(), geo ?? null, gpc(), policy)
     doc.cookie = consentCookie(choice, {
       name: config.cookies.consent,
       hostname: loc.hostname,
       domain: config.domain,
       secure: loc.protocol === "https:",
     })
-    gtag("consent", "update", consentSignals(choice))
+    gtag("consent", "update", consentSignals(choice, policy))
     reopened = false
     if (previous && isRevoke(previous, choice)) {
       withdrawListeners.forEach((listener) => listener(previous, choice))
@@ -154,6 +159,7 @@ export function createConsentController(config: ConsentConfig, environment?: () 
 
   return {
     config,
+    categories: resolved.categories,
     subscribe(listener) {
       listeners.add(listener)
       return () => listeners.delete(listener)
@@ -169,9 +175,9 @@ export function createConsentController(config: ConsentConfig, environment?: () 
       const snapshot: ConsentSnapshot = {
         geo,
         stored,
-        choice: geo === undefined ? stored : choiceInForce(stored, known, privacy, regions),
+        choice: geo === undefined ? stored : choiceInForce(stored, known, privacy, policy),
         reopened,
-        bannerOpen: geo !== undefined && showBanner(stored, known, reopened, regions),
+        bannerOpen: geo !== undefined && showBanner(stored, known, reopened, policy),
         gpc: privacy,
       }
       cached = { key, snapshot }
@@ -193,8 +199,8 @@ export function createConsentController(config: ConsentConfig, environment?: () 
       notify()
     },
     save,
-    acceptAll: () => save(acceptAll(gpc())),
-    rejectAll: () => save(rejectAll()),
+    acceptAll: () => save(acceptAll(gpc(), policy)),
+    rejectAll: () => save(rejectAll(policy)),
     onConsent(listener) {
       choiceListeners.add(listener)
       return () => choiceListeners.delete(listener)
