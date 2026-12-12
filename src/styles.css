@@ -1,0 +1,231 @@
+/*
+ * @anvionixlabs/geo-consent/styles.css: an optional ready-made look for the banner's default parts
+ * (the React banner without slots, and the framework-free /dom banner and script). Plain CSS, no
+ * framework. Brand it with custom properties on :root or any ancestor:
+ *
+ *   --consent-bg, --consent-fg, --consent-muted, --consent-accent, --consent-accent-fg,
+ *   --consent-border, --consent-radius, --consent-font, --consent-shadow, --consent-z,
+ *   --consent-space (the spacing unit), --consent-max-width (the box's width)
+ *
+ * A value you set wins in light and dark alike. Without them: light, or dark when the system
+ * prefers it; `data-theme="light|dark"` on an ancestor (or the banner) forces one.
+ * Accept all and Reject all share one look (equal weight) by default.
+ */
+
+.geo-consent-root,
+.geo-consent-backdrop {
+  --_bg: var(--consent-bg, #ffffff);
+  --_fg: var(--consent-fg, #18181b);
+  --_muted: var(--consent-muted, #f4f4f5);
+  --_muted-fg: color-mix(in srgb, var(--_fg) 70%, transparent);
+  --_accent: var(--consent-accent, #18181b);
+  --_accent-fg: var(--consent-accent-fg, #ffffff);
+  --_border: var(--consent-border, #e4e4e7);
+  --_radius: var(--consent-radius, 12px);
+  --_font: var(--consent-font, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif);
+  --_shadow: var(--consent-shadow, 0 10px 30px rgb(0 0 0 / 0.15));
+  --_z: var(--consent-z, 2147483000);
+  --_space: var(--consent-space, 16px);
+  --_max-width: var(--consent-max-width, 380px);
+}
+
+@media (prefers-color-scheme: dark) {
+  /* `[data-theme="light"]` below comes later with the same specificity, so it wins. */
+  .geo-consent-root:not([data-theme="light"]) {
+    --_bg: var(--consent-bg, #18181b);
+    --_fg: var(--consent-fg, #fafafa);
+    --_muted: var(--consent-muted, #27272a);
+    --_accent: var(--consent-accent, #fafafa);
+    --_accent-fg: var(--consent-accent-fg, #18181b);
+    --_border: var(--consent-border, #3f3f46);
+  }
+}
+
+[data-theme="light"] .geo-consent-root,
+.geo-consent-root[data-theme="light"] {
+  --_bg: var(--consent-bg, #ffffff);
+  --_fg: var(--consent-fg, #18181b);
+  --_muted: var(--consent-muted, #f4f4f5);
+  --_accent: var(--consent-accent, #18181b);
+  --_accent-fg: var(--consent-accent-fg, #ffffff);
+  --_border: var(--consent-border, #e4e4e7);
+}
+
+[data-theme="dark"] .geo-consent-root,
+.geo-consent-root[data-theme="dark"] {
+  --_bg: var(--consent-bg, #18181b);
+  --_fg: var(--consent-fg, #fafafa);
+  --_muted: var(--consent-muted, #27272a);
+  --_accent: var(--consent-accent, #fafafa);
+  --_accent-fg: var(--consent-accent-fg, #18181b);
+  --_border: var(--consent-border, #3f3f46);
+}
+
+.geo-consent-root {
+  position: fixed;
+  z-index: var(--_z);
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--_space) * 0.75);
+  width: min(var(--_max-width), calc(100vw - 2 * var(--_space)));
+  max-height: calc(100vh - 2 * var(--_space));
+  overflow: auto;
+  padding: var(--_space);
+  border: 1px solid var(--_border);
+  border-radius: var(--_radius);
+  background: var(--_bg);
+  color: var(--_fg);
+  box-shadow: var(--_shadow);
+  font-family: var(--_font);
+  font-size: 14px;
+  line-height: 1.5;
+  animation: geo-consent-in 160ms ease-out;
+}
+
+.geo-consent-root *,
+.geo-consent-root *::before,
+.geo-consent-root *::after {
+  box-sizing: border-box;
+}
+
+/* Positions (logical properties, so right-to-left pages mirror). */
+.geo-consent-root[data-position="bottom-right"] { inset-block-end: var(--_space); inset-inline-end: var(--_space); }
+.geo-consent-root[data-position="bottom-left"] { inset-block-end: var(--_space); inset-inline-start: var(--_space); }
+.geo-consent-root[data-position="bottom"] { inset-block-end: var(--_space); inset-inline: 0; margin-inline: auto; }
+.geo-consent-root[data-position="top"] { inset-block-start: var(--_space); inset-inline: 0; margin-inline: auto; }
+.geo-consent-root[data-position="center"] { inset: 0; margin: auto; height: fit-content; }
+
+.geo-consent-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: calc(var(--_z) - 1);
+  background: rgb(0 0 0 / 0.45);
+}
+
+/* A bar: full width along its edge, text beside the buttons on wide screens. */
+.geo-consent-root[data-layout="bar"] {
+  width: auto;
+  max-width: none;
+  inset-inline: 0;
+  margin-inline: 0;
+  border-radius: 0;
+  border-inline: 0;
+}
+.geo-consent-root[data-layout="bar"][data-position^="bottom"] { inset-block-end: 0; border-block-end: 0; }
+.geo-consent-root[data-layout="bar"][data-position="top"] { inset-block-start: 0; border-block-start: 0; }
+@media (min-width: 768px) {
+  .geo-consent-root[data-layout="bar"] {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    gap: calc(var(--_space) * 1.5);
+  }
+}
+
+.geo-consent-header { display: flex; flex-direction: column; gap: calc(var(--_space) * 0.25); }
+.geo-consent-logo img { display: block; max-height: 28px; width: auto; }
+.geo-consent-title { margin: 0; font-size: 16px; font-weight: 600; }
+.geo-consent-description { margin: 0; color: var(--_muted-fg); }
+.geo-consent-link { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
+
+.geo-consent-body { display: flex; flex-direction: column; gap: calc(var(--_space) * 0.75); }
+
+.geo-consent-choices {
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--_space) * 0.5);
+  padding: calc(var(--_space) * 0.625) calc(var(--_space) * 0.75);
+  border-radius: calc(var(--_radius) * 0.75);
+  background: var(--_muted);
+}
+
+.geo-consent-toggle {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  column-gap: calc(var(--_space) * 0.75);
+}
+.geo-consent-toggle__description { grid-column: 1 / -1; margin: 0; font-size: 12px; color: var(--_muted-fg); }
+
+/* The switch: a native checkbox (role="switch") drawn as a track and thumb. */
+.geo-consent-switch {
+  appearance: none;
+  position: relative;
+  width: 36px;
+  height: 20px;
+  margin: 0;
+  border-radius: 999px;
+  background: var(--_border);
+  cursor: pointer;
+  transition: background-color 120ms;
+}
+.geo-consent-switch::after {
+  content: "";
+  position: absolute;
+  inset-block-start: 2px;
+  inset-inline-start: 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--_bg);
+  transition: transform 120ms;
+}
+.geo-consent-switch:checked { background: var(--_accent); }
+.geo-consent-switch:checked::after { transform: translateX(16px); }
+[dir="rtl"] .geo-consent-switch:checked::after,
+.geo-consent-root[dir="rtl"] .geo-consent-switch:checked::after { transform: translateX(-16px); }
+
+.geo-consent-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: calc(var(--_space) * 0.5); }
+
+.geo-consent-button {
+  min-height: 36px;
+  padding: 0 calc(var(--_space) * 0.875);
+  border: 1px solid var(--_accent);
+  border-radius: calc(var(--_radius) * 0.67);
+  font: inherit;
+  font-weight: 500;
+  cursor: pointer;
+}
+/* Equal weight: Accept all and Reject all look the same. */
+.geo-consent-button--accept,
+.geo-consent-button--reject { background: var(--_accent); color: var(--_accent-fg); }
+.geo-consent-button--choose,
+.geo-consent-button--save { background: transparent; color: var(--_fg); border-color: var(--_border); }
+.geo-consent-button:hover { filter: brightness(0.95); }
+
+.geo-consent-button:focus-visible,
+.geo-consent-switch:focus-visible,
+.geo-consent-link:focus-visible {
+  outline: 2px solid var(--_accent);
+  outline-offset: 2px;
+}
+
+.geo-consent-dialog {
+  position: fixed;
+  inset: 0;
+  z-index: calc(var(--_z) + 1);
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--_space) * 0.75);
+  width: min(var(--_max-width), calc(100vw - 2 * var(--_space)));
+  height: fit-content;
+  margin: auto;
+  padding: var(--_space);
+  border: 1px solid var(--_border);
+  border-radius: var(--_radius);
+  background: var(--_bg);
+  color: var(--_fg);
+  box-shadow: var(--_shadow);
+}
+
+@keyframes geo-consent-in {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .geo-consent-root,
+  .geo-consent-switch,
+  .geo-consent-switch::after { animation: none; transition: none; }
+}

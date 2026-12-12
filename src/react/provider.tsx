@@ -2,6 +2,7 @@
 
 import * as React from "react"
 
+import type { ConsentCategory } from "../categories.js"
 import type { ConsentChoice } from "../choice.js"
 import type { ConsentController, ConsentSnapshot } from "../controller.js"
 import type { Geo } from "../policy.js"
@@ -47,9 +48,15 @@ export function ConsentProvider({ controller, geo, onConsent, onWithdraw, childr
   return <ConsentContext.Provider value={controller}>{children}</ConsentContext.Provider>
 }
 
+/**
+ * Headless: the state and actions to build your own UI (or use `ConsentBanner`'s `renderPrompt`).
+ * `snapshot.bannerOpen` says when to ask; `save` stores a choice with one boolean per category.
+ */
 export type UseConsent = {
   /** Null on the server and before the browser is ready. */
   snapshot: ConsentSnapshot | null
+  /** The categories to offer, in order. */
+  categories: readonly ConsentCategory[]
   open(): void
   close(): void
   save(choice: ConsentChoice): void
@@ -64,6 +71,7 @@ export function useConsent(): UseConsent {
   const snapshot = React.useSyncExternalStore(controller.subscribe, controller.getSnapshot, controller.getServerSnapshot)
   return {
     snapshot,
+    categories: controller.categories,
     open: controller.open,
     close: controller.close,
     save: controller.save,

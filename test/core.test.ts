@@ -25,7 +25,7 @@ import {
 } from "../src/index.js"
 
 const NOW = 1_790_000_000_000
-/** Any app's domain: the functions take it as an argument. */
+/** Any app domain: the functions take it as an argument. */
 const DOMAIN = "example.com"
 const NAMES = cookieNames("xy")
 
@@ -46,7 +46,7 @@ describe("cookie names", () => {
 describe("the stored choice", () => {
   test("reads back as written", () => {
     const cookie = write({ analytics: true, ads: false }, `app.${DOMAIN}`)
-    expect(readConsent(`theme=dark; ${sentBack(cookie)}; other=1`, NAMES.consent)).toEqual({ v: 1, analytics: true, ads: false, ts: NOW })
+    expect(readConsent(`theme=dark; ${sentBack(cookie)}; other=1`, NAMES.consent)).toEqual({ v: 1, ts: NOW, choice: { analytics: true, ads: false } })
     expect(decodeURIComponent(sentBack(cookie).slice("xy_consent=".length))).toBe(`{"v":1,"analytics":true,"ads":false,"ts":${NOW}}`)
   })
 

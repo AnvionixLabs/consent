@@ -1,76 +1,82 @@
 /**
  * The visitor's choice and what follows from it: the choice in force, the banner, "Accept all",
- * withdrawal, and the Google Consent Mode v2 signals.
+ * withdrawal, and the Google Consent Mode v2 signals. Every function takes the app's policy
+ * (`ConsentPolicy`, or a list of regions); without one, the package's defaults apply.
  */
-import { CONSENT_REQUIRED_REGIONS, consentRequired, type Geo } from "./policy.js"
+import { CORE_SIGNALS, type ConsentSignal } from "./categories.js"
+import { consentRequired, resolvePolicy, type Geo, type PolicyInput } from "./policy.js"
 
-/** What the visitor allows: analytics (`analytics_storage`) and advertising (`ad_*`). */
-export type ConsentChoice = { analytics: boolean; ads: boolean }
+/**
+ * What the visitor allows, per category: analytics and advertising always (false when the app
+ * doesn't offer them), plus any category the app adds.
+ */
+export type ConsentChoice = { analytics: boolean; ads: boolean; [category: string]: boolean }
 
 type ConsentState = "granted" | "denied"
-export type ConsentSignals = {
-  ad_storage: ConsentState
-  ad_user_data: ConsentState
-  ad_personalization: ConsentState
-  analytics_storage: ConsentState
+export type ConsentSignals = Record<(typeof CORE_SIGNALS)[number], ConsentState> & Partial<Record<ConsentSignal, ConsentState>>
+
+/** A choice with exactly the policy's categories (missing ones false), plus analytics and ads. */
+export function normalizeChoice(choice: Partial<Record<string, boolean>>, policy?: PolicyInput): ConsentChoice {
+  const result: ConsentChoice = { analytics: choice.analytics === true, ads: choice.ads === true }
+  for (const { id } of resolvePolicy(policy).categories) result[id] = choice[id] === true
+  return result
 }
 
 /**
- * The choice in force: the stored one; else, where consent isn't required, analytics on and
- * advertising on unless Global Privacy Control says no; else none (wait for the banner).
+ * The choice in force: the stored one; else, where consent isn't required, every category on
+ * (advertising and other `gpc` categories off with Global Privacy Control); else none (wait for
+ * the banner).
  */
-export function choiceInForce(
-  stored: ConsentChoice | null,
-  geo: Geo | null,
-  globalPrivacyControl: boolean,
-  regions: readonly string[] = CONSENT_REQUIRED_REGIONS,
-): ConsentChoice | null {
-  if (stored) return { analytics: stored.analytics, ads: stored.ads }
-  return consentRequired(geo, regions) ? null : { analytics: true, ads: !globalPrivacyControl }
+export function choiceInForce(stored: ConsentChoice | null, geo: Geo | null, globalPrivacyControl: boolean, policy?: PolicyInput): ConsentChoice | null {
+  if (stored) return normalizeChoice(stored, policy)
+  return consentRequired(geo, policy) ? null : acceptAll(globalPrivacyControl, policy)
 }
 
 /** Whether to show the banner: reopened from "Cookie preferences", or no choice yet where consent is required. */
-export function showBanner(
-  stored: ConsentChoice | null,
-  geo: Geo | null,
-  reopened: boolean,
-  regions: readonly string[] = CONSENT_REQUIRED_REGIONS,
-): boolean {
-  return reopened || (!stored && consentRequired(geo, regions))
+export function showBanner(stored: ConsentChoice | null, geo: Geo | null, reopened: boolean, policy?: PolicyInput): boolean {
+  return reopened || (!stored && consentRequired(geo, policy))
 }
 
 /**
  * "Accept all" and the starting toggles. Global Privacy Control (`navigator.globalPrivacyControl`)
  * counts as advertising declined unless the person turns it on under "Settings".
  */
-export function acceptAll(globalPrivacyControl: boolean): ConsentChoice {
-  return { analytics: true, ads: !globalPrivacyControl }
+export function acceptAll(globalPrivacyControl: boolean, policy?: PolicyInput): ConsentChoice {
+  const choice: Record<string, boolean> = {}
+  for (const category of resolvePolicy(policy).categories) choice[category.id] = !(globalPrivacyControl && category.gpc)
+  return normalizeChoice(choice, policy)
 }
 
 /** "Reject all": exactly as easy as accepting. */
-export function rejectAll(): ConsentChoice {
-  return { analytics: false, ads: false }
+export function rejectAll(policy?: PolicyInput): ConsentChoice {
+  return normalizeChoice({}, policy)
 }
 
 /** A category that was granted is now denied: its cookies must go. */
 export function isRevoke(previous: ConsentChoice | null, next: ConsentChoice): boolean {
-  return Boolean(previous && ((previous.analytics && !next.analytics) || (previous.ads && !next.ads)))
+  return Boolean(previous && Object.keys(previous).some((id) => previous[id] && !next[id]))
+}
+
+/** Each signal the policy's categories own, granted when any category owning it is; core signals always present. */
+function signalsFor(granted: (categoryId: string) => boolean, policy?: PolicyInput): ConsentSignals {
+  const signals: Partial<Record<ConsentSignal, ConsentState>> = {}
+  for (const signal of CORE_SIGNALS) signals[signal] = "denied"
+  for (const category of resolvePolicy(policy).categories) {
+    for (const signal of category.signals) {
+      if (signals[signal] !== "granted") signals[signal] = granted(category.id) ? "granted" : "denied"
+    }
+  }
+  return signals as ConsentSignals
 }
 
 /** `gtag('consent', 'update', …)` for a choice. */
-export function consentSignals(choice: ConsentChoice): ConsentSignals {
-  const ads: ConsentState = choice.ads ? "granted" : "denied"
-  return {
-    ad_storage: ads,
-    ad_user_data: ads,
-    ad_personalization: ads,
-    analytics_storage: choice.analytics ? "granted" : "denied",
-  }
+export function consentSignals(choice: ConsentChoice, policy?: PolicyInput): ConsentSignals {
+  return signalsFor((id) => choice[id] === true, policy)
 }
 
 /** Tags may load only once something is granted ("basic" consent mode). */
 export function allowsTags(choice: ConsentChoice | null): boolean {
-  return Boolean(choice && (choice.analytics || choice.ads))
+  return Boolean(choice && Object.values(choice).some(Boolean))
 }
 
 export type ConsentDefault = ConsentSignals & {
@@ -81,24 +87,18 @@ export type ConsentDefault = ConsentSignals & {
 
 /**
  * The two `gtag('consent', 'default', …)` calls, before anything else on every page: everything
- * granted, then everything denied in the consent regions (Google applies `region` by its own
- * reading of the visitor's location). With Global Privacy Control, advertising is denied everywhere.
+ * granted, then everything the categories own denied in the consent regions (Google applies
+ * `region` by its own reading of the visitor's location). With Global Privacy Control,
+ * advertising (the `gpc` categories) is denied everywhere. Functionality and security storage
+ * stay granted unless a category owns them.
  */
-export function consentDefaults(
-  globalPrivacyControl: boolean,
-  regions: readonly string[] = CONSENT_REQUIRED_REGIONS,
-): [ConsentDefault, ConsentDefault & { region: string[] }] {
-  const ads: ConsentState = globalPrivacyControl ? "denied" : "granted"
-  const common = { functionality_storage: "granted", security_storage: "granted", wait_for_update: 500 } as const
+export function consentDefaults(globalPrivacyControl: boolean, policy?: PolicyInput): [ConsentDefault, ConsentDefault & { region: string[] }] {
+  const { regions, categories } = resolvePolicy(policy)
+  const free = { functionality_storage: "granted", security_storage: "granted" } as const
+  const everywhere = signalsFor((id) => !(globalPrivacyControl && categories.find((category) => category.id === id)?.gpc), policy)
+  const denied = signalsFor(() => false, policy)
   return [
-    { ad_storage: ads, ad_user_data: ads, ad_personalization: ads, analytics_storage: "granted", ...common },
-    {
-      ad_storage: "denied",
-      ad_user_data: "denied",
-      ad_personalization: "denied",
-      analytics_storage: "denied",
-      ...common,
-      region: [...regions],
-    },
+    { ...free, ...everywhere, wait_for_update: 500 } as ConsentDefault,
+    { ...free, ...denied, wait_for_update: 500, region: [...regions] } as ConsentDefault & { region: string[] },
   ]
 }

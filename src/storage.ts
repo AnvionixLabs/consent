@@ -11,7 +11,8 @@ import { cookieAssignment, readCookie } from "./cookies.js"
 
 export const CONSENT_MAX_AGE = 365 * 24 * 60 * 60
 
-export type Consent = ConsentChoice & { v: 1; ts: number }
+/** The stored cookie: version, when, and the choice (flat in the JSON: `{"v":1,"analytics":…,"ads":…,…,"ts":…}`). */
+export type Consent = { v: 1; ts: number; choice: ConsentChoice }
 
 /** The cookies the package reads and writes for one app. */
 export type CookieNames = {
@@ -40,10 +41,13 @@ export function parseConsent(raw: string | null | undefined): Consent | null {
   try {
     const value: unknown = JSON.parse(decodeURIComponent(raw))
     if (typeof value !== "object" || value === null) return null
-    const { v, analytics, ads, ts } = value as Record<string, unknown>
+    const { v, analytics, ads, ts, ...rest } = value as Record<string, unknown>
     if (v !== 1 || typeof analytics !== "boolean" || typeof ads !== "boolean") return null
     if (typeof ts !== "number" || !Number.isFinite(ts)) return null
-    return { v: 1, analytics, ads, ts }
+    const choice: ConsentChoice = { analytics, ads }
+    // Categories an app added (`functional`); anything that isn't a boolean is ignored.
+    for (const [key, granted] of Object.entries(rest)) if (typeof granted === "boolean") choice[key] = granted
+    return { v: 1, ts, choice }
   } catch {
     return null
   }
@@ -67,6 +71,7 @@ export type ConsentCookieOptions = {
 
 /** The `document.cookie` assignment that stores a choice. */
 export function consentCookie(choice: ConsentChoice, { name, hostname, domain, secure, now = Date.now(), maxAge = CONSENT_MAX_AGE }: ConsentCookieOptions): string {
-  const value: Consent = { v: 1, analytics: choice.analytics, ads: choice.ads, ts: now }
+  const { analytics, ads, ...rest } = choice
+  const value = { v: 1, analytics, ads, ...rest, ts: now }
   return cookieAssignment(name, encodeURIComponent(JSON.stringify(value)), { hostname, domain, secure, maxAge })
 }

@@ -3,7 +3,7 @@
  * and the container loader. The container id always comes from the app; nothing is hard-coded.
  */
 import { consentDefaults } from "./choice.js"
-import { CONSENT_REQUIRED_REGIONS } from "./policy.js"
+import type { PolicyInput } from "./policy.js"
 
 type DataLayerEntry = Record<string, unknown> | IArguments
 type AnalyticsWindow = { dataLayer?: DataLayerEntry[] }
@@ -24,12 +24,13 @@ export const gtag: (...args: unknown[]) => void = function () {
 /**
  * The inline `<head>` script with the two `gtag('consent', 'default', …)` calls: granted, then
  * denied in the consent regions, with advertising denied everywhere when the browser sends Global
- * Privacy Control. It must run before any other script. Built from constants only (never user input).
+ * Privacy Control. It must run before any other script. Built from the app's policy (its regions and
+ * categories, never user input); pass the same policy as the controller.
  */
-export function consentDefaultsScript(regions: readonly string[] = CONSENT_REQUIRED_REGIONS): string {
+export function consentDefaultsScript(policy?: PolicyInput): string {
   return (
     "window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments)}" +
-    `var d=navigator.globalPrivacyControl===true?${JSON.stringify(consentDefaults(true, regions))}:${JSON.stringify(consentDefaults(false, regions))};` +
+    `var d=navigator.globalPrivacyControl===true?${JSON.stringify(consentDefaults(true, policy))}:${JSON.stringify(consentDefaults(false, policy))};` +
     "for(var i=0;i<d.length;i++)gtag('consent','default',d[i]);"
   )
 }

@@ -1,10 +1,23 @@
 /**
- * `@anvionixlabs/consent`: cookie consent and Google Consent Mode, framework-free. Policy (regions,
+ * `@anvionixlabs/geo-consent`: cookie consent and Google Consent Mode, framework-free. Policy (regions,
  * Global Privacy Control), the stored choice, Consent Mode defaults and signals, Google Tag Manager,
  * ad attribution under consent, and the controller that ties them together. The React banner is in
- * `@anvionixlabs/consent/react`, the copy in `/messages`, Cloudflare geo helpers in `/geo`.
+ * `@anvionixlabs/geo-consent/react`, the copy in `/messages`, Cloudflare geo helpers in `/geo`, a
+ * framework-free banner in `/dom` (and the `AnvionixGeoConsent` script), the look in `/styles.css`.
  */
-export { CONSENT_REQUIRED_LATER, CONSENT_REQUIRED_REGIONS, EEA, consentRequired, globalPrivacyControl, type Geo } from "./policy.js"
+export {
+  CONSENT_REQUIRED_LATER,
+  CONSENT_REQUIRED_REGIONS,
+  EEA,
+  consentRequired,
+  globalPrivacyControl,
+  resolvePolicy,
+  type ConsentPolicy,
+  type Geo,
+  type PolicyInput,
+  type ResolvedPolicy,
+} from "./policy.js"
+export { CORE_SIGNALS, DEFAULT_CATEGORIES, checkCategories, type ConsentCategory, type ConsentSignal } from "./categories.js"
 export {
   acceptAll,
   allowsTags,
@@ -12,6 +25,7 @@ export {
   consentDefaults,
   consentSignals,
   isRevoke,
+  normalizeChoice,
   rejectAll,
   showBanner,
   type ConsentChoice,
