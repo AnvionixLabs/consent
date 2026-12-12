@@ -1,5 +1,11 @@
 # @anvionixlabs/geo-consent
 
+[![npm version](https://img.shields.io/npm/v/@anvionixlabs/geo-consent)](https://www.npmjs.com/package/@anvionixlabs/geo-consent)
+[![npm provenance](https://img.shields.io/badge/npm-provenance-blue?logo=npm)](https://www.npmjs.com/package/@anvionixlabs/geo-consent#provenance)
+[![bundle size](https://img.shields.io/bundlephobia/minzip/@anvionixlabs/geo-consent)](https://bundlephobia.com/package/@anvionixlabs/geo-consent)
+[![license](https://img.shields.io/npm/l/@anvionixlabs/geo-consent)](LICENSE)
+[![CI](https://github.com/AnvionixLabs/geo-consent/actions/workflows/ci.yml/badge.svg)](https://github.com/AnvionixLabs/geo-consent/actions/workflows/ci.yml)
+
 Region-aware cookie consent and Google Consent Mode v2: the consent regions, Global Privacy Control, the consent
 cookie, Google Tag Manager loading, ad attribution under consent, a React banner (your components, a ready-made look,
 or fully headless), a framework-free script for WordPress, Shopify and static sites, the copy in six languages and
