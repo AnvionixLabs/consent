@@ -447,7 +447,7 @@ two-factor authentication and disallow tokens".
 
 ### Every later release
 
-1. Update `version` in `package.json` (and `version` in `src/global.ts`) and add the version's notes to `CHANGELOG.md`
+1. Update `version` in `package.json` (the build writes `src/version.ts` from it) and add the version's notes to `CHANGELOG.md`
    (what changed, for the apps that upgrade).
 2. Merge to `main`, then tag and push: `git tag v0.2.0 && git push origin v0.2.0`.
 3. `.github/workflows/publish.yml` checks that the tag matches `package.json`, runs lint, typecheck, tests and build,

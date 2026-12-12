@@ -90,4 +90,4 @@ export function init(options: InitOptions): ConsentInstance {
   }
 }
 
-export const version = "0.1.0"
+export { version } from "./version.js"

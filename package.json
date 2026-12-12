@@ -67,7 +67,7 @@
   },
   "packageManager": "pnpm@12.26.0",
   "scripts": {
-    "build": "rm -rf dist && tsc -p tsconfig.build.json && node scripts/build-assets.mjs",
+    "build": "node scripts/write-version.mjs && rm -rf dist && tsc -p tsconfig.build.json && node scripts/build-assets.mjs",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
     "test": "vitest run",
