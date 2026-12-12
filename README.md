@@ -447,11 +447,13 @@ two-factor authentication and disallow tokens".
 
 ### Every later release
 
-1. Update `version` in `package.json` (the build writes `src/version.ts` from it) and add the version's notes to `CHANGELOG.md`
-   (what changed, for the apps that upgrade).
-2. Merge to `main`, then tag and push: `git tag v0.2.0 && git push origin v0.2.0`.
-3. `.github/workflows/publish.yml` checks that the tag matches `package.json`, runs lint, typecheck, tests and build,
-   and publishes with `--provenance`. Create a GitHub release for the tag with the same notes.
+1. Title each PR as a conventional commit (`feat: …`, `fix: …`, `feat!: …` for a breaking change). Release Drafter
+   (`.github/release-drafter.yml`) labels it and keeps a draft GitHub Release of everything merged since the last
+   version, with the next version worked out from the labels (feature → minor, fix → patch, breaking → major).
+2. To ship, review the draft's notes and publish the release. Its tag (`v0.2.0`) is the version.
+3. `.github/workflows/publish.yml` then sets `package.json` (and `src/version.ts`) to that version, runs lint,
+   typecheck, tests and build, publishes with `--provenance`, and commits the version back to `main`.
+   Nobody bumps the version by hand; the GitHub Releases are the changelog.
 
 Apps pick the new version up through Dependabot (each app allows only this package there, daily).
 
