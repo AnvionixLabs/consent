@@ -1,0 +1,72 @@
+/**
+ * The stored choice: one cookie the site and the dashboard read and write, URI-encoded JSON
+ * `{"v":1,"analytics":bool,"ads":bool,"ts":<ms>}`, kept 365 days, on `.<domain>` when the page is
+ * served from the app's domain or a subdomain (host-only elsewhere, e.g. a white-label domain).
+ *
+ * Cookie names come from the app: `cookieNames("xy")` gives `xy_consent`, `xy_attr` and `xy_geo`,
+ * and any of them can be overridden (an app that already has users keeps its names).
+ */
+import type { ConsentChoice } from "./choice.js"
+import { cookieAssignment, readCookie } from "./cookies.js"
+
+export const CONSENT_MAX_AGE = 365 * 24 * 60 * 60
+
+export type Consent = ConsentChoice & { v: 1; ts: number }
+
+/** The cookies the package reads and writes for one app. */
+export type CookieNames = {
+  /** The choice (`<prefix>_consent`). */
+  consent: string
+  /** Ad attribution from the landing page (`<prefix>_attr`); cleared when consent is withdrawn. */
+  attribution: string
+  /** The visitor's location for the banner (`<prefix>_geo`), set by the Worker or server. */
+  geo: string
+}
+
+/** `<prefix>_consent`, `<prefix>_attr`, `<prefix>_geo`, with any name overridden. */
+export function cookieNames(prefix: string, overrides: Partial<CookieNames> = {}): CookieNames {
+  if (!/^[a-z][a-z0-9_-]*$/i.test(prefix)) throw new Error(`Invalid cookie prefix: ${prefix}`)
+  return {
+    consent: `${prefix}_consent`,
+    attribution: `${prefix}_attr`,
+    geo: `${prefix}_geo`,
+    ...overrides,
+  }
+}
+
+/** The stored choice, or null when there is none or it isn't one we understand. */
+export function parseConsent(raw: string | null | undefined): Consent | null {
+  if (!raw) return null
+  try {
+    const value: unknown = JSON.parse(decodeURIComponent(raw))
+    if (typeof value !== "object" || value === null) return null
+    const { v, analytics, ads, ts } = value as Record<string, unknown>
+    if (v !== 1 || typeof analytics !== "boolean" || typeof ads !== "boolean") return null
+    if (typeof ts !== "number" || !Number.isFinite(ts)) return null
+    return { v: 1, analytics, ads, ts }
+  } catch {
+    return null
+  }
+}
+
+/** The stored choice in a `document.cookie` string or `Cookie` header. */
+export function readConsent(cookies: string | null | undefined, name: string): Consent | null {
+  return parseConsent(readCookie(cookies, name))
+}
+
+export type ConsentCookieOptions = {
+  /** The consent cookie's name (`cookieNames(prefix).consent`). */
+  name: string
+  hostname: string
+  /** The app's shared domain; empty = host-only. */
+  domain: string
+  secure: boolean
+  now?: number
+  maxAge?: number
+}
+
+/** The `document.cookie` assignment that stores a choice. */
+export function consentCookie(choice: ConsentChoice, { name, hostname, domain, secure, now = Date.now(), maxAge = CONSENT_MAX_AGE }: ConsentCookieOptions): string {
+  const value: Consent = { v: 1, analytics: choice.analytics, ads: choice.ads, ts: now }
+  return cookieAssignment(name, encodeURIComponent(JSON.stringify(value)), { hostname, domain, secure, maxAge })
+}
