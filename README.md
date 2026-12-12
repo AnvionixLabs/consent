@@ -395,6 +395,13 @@ Mode defaults before any Google tag: copy the output of `consentDefaultsScript()
 With a bundler but no React, `mountConsentBanner(controller, { messages, policyHref, … })` from
 `@anvionixlabs/geo-consent/dom` draws the same banner (same classes, same `styles.css`).
 
+### Google Tag Manager template
+
+Prefer to set the defaults inside GTM? The
+[Geo Consent GTM template](https://github.com/AnvionixLabs/geo-consent-gtm-template) sets the same region defaults
+(with your extra regions, GPC and the unknown-region option) on the Consent Initialization trigger and applies the
+stored choice from this package's cookie.
+
 ## Geo (Workers and servers)
 
 ```ts
