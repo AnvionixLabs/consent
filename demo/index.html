@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>geo-consent live demo: Consent Mode v2 by region</title>
+    <meta name="description" content="Try @anvionixlabs/geo-consent: a region-aware cookie banner and Google Consent Mode v2, with a simulated country, Global Privacy Control, six languages and themes." />
+  </head>
+  <body>
+    <a class="skip" href="#state">Skip to the Consent Mode state</a>
+    <header class="top">
+      <h1>geo-consent <span>live demo</span></h1>
+      <p>
+        Region-aware cookie consent and Google Consent Mode v2 from
+        <a href="https://github.com/AnvionixLabs/geo-consent">@anvionixlabs/geo-consent</a>
+        (<a href="https://www.npmjs.com/package/@anvionixlabs/geo-consent">npm</a>). Pick where the visitor is and watch
+        the banner and the <code>gtag</code> calls. Nothing is sent anywhere: the data layer is local and no Google script
+        loads. Not legal advice.
+      </p>
+    </header>
+
+    <main class="layout">
+      <form class="controls" id="controls" aria-label="Demo settings">
+        <fieldset>
+          <legend>Visitor</legend>
+          <label for="place">Location (as your Worker or API reads it)</label>
+          <select id="place" name="place">
+            <option value="de">Germany (EEA)</option>
+            <option value="gb">United Kingdom</option>
+            <option value="ca-qc">Canada, Quebec</option>
+            <option value="us-ca">United States, California</option>
+            <option value="in">India</option>
+            <option value="unknown">Unknown</option>
+          </select>
+          <label class="check"><input type="checkbox" id="gpc" name="gpc" /> Global Privacy Control on</label>
+          <label class="check"><input type="checkbox" id="india" name="india" aria-describedby="india-hint" /> Ask first in India too</label>
+          <small id="india-hint" class="hint"><code>extraRegions: ["IN"]</code>, for when the DPDP Act's consent duties apply</small>
+        </fieldset>
+
+        <fieldset>
+          <legend>Banner</legend>
+          <label for="lang">Language</label>
+          <select id="lang" name="lang">
+            <option value="en">English</option>
+            <option value="es">Español</option>
+            <option value="fr">Français</option>
+            <option value="pt">Português</option>
+            <option value="ar">العربية (right to left)</option>
+            <option value="zh">中文</option>
+          </select>
+          <label for="position">Position</label>
+          <select id="position" name="position">
+            <option value="bottom-right">Bottom right</option>
+            <option value="bottom-left">Bottom left</option>
+            <option value="bottom">Bottom</option>
+            <option value="top">Top</option>
+            <option value="center">Center (modal)</option>
+          </select>
+          <label for="layout">Layout</label>
+          <select id="layout" name="layout">
+            <option value="box">Box</option>
+            <option value="bar">Bar</option>
+          </select>
+        </fieldset>
+
+        <fieldset>
+          <legend>Look</legend>
+          <label for="mode">Colour scheme</label>
+          <select id="mode" name="mode">
+            <option value="system">System</option>
+            <option value="light">Light</option>
+            <option value="dark">Dark</option>
+          </select>
+          <label for="preset">Theme (CSS variables)</label>
+          <select id="preset" name="preset">
+            <option value="default">Default</option>
+            <option value="warm">Warm</option>
+            <option value="ocean">Ocean</option>
+            <option value="midnight">Midnight</option>
+          </select>
+          <label for="accent">Custom accent</label>
+          <div class="row">
+            <input type="color" id="accent" name="accent" value="#c2410c" />
+            <label class="check"><input type="checkbox" id="useAccent" name="useAccent" /> Use it</label>
+          </div>
+        </fieldset>
+
+        <div class="buttons">
+          <button type="button" id="prefs">Cookie preferences</button>
+          <button type="button" id="reset">Forget my choice</button>
+        </div>
+      </form>
+
+      <section class="panel" id="state" aria-labelledby="state-title">
+        <h2 id="state-title">Consent Mode state</h2>
+        <p class="note" id="summary" aria-live="polite"></p>
+        <table>
+          <caption class="sr-only">Consent Mode signals as Google would apply them for this visitor</caption>
+          <thead><tr><th scope="col">Signal</th><th scope="col">State</th></tr></thead>
+          <tbody id="signals"></tbody>
+        </table>
+
+        <h2>gtag calls (data layer)</h2>
+        <pre id="calls" tabindex="0" aria-label="gtag calls"></pre>
+
+        <h2>Consent cookie</h2>
+        <pre id="cookie" tabindex="0" aria-label="Consent cookie"></pre>
+
+        <h2>Setup for this view</h2>
+        <pre id="code" tabindex="0" aria-label="Setup code"></pre>
+      </section>
+    </main>
+
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>
