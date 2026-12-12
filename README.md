@@ -11,6 +11,11 @@ cookie, Google Tag Manager loading, ad attribution under consent, a React banner
 or fully headless), a framework-free script for WordPress, Shopify and static sites, the copy in six languages and
 Cloudflare geo helpers.
 
+**[Live demo](https://anvionixlabs.github.io/geo-consent/)**: pick a country, Global Privacy Control, a language and a
+theme, and watch the banner and the Consent Mode `gtag` calls.
+
+![The live demo: a German visitor sees the banner while analytics and advertising are denied](docs/demo.png)
+
 > **Not legal advice.** This package is a tool, not a compliance guarantee. You are responsible for your own
 > compliance: which regions ask first, which categories you offer, what your banner and cookie policy say. Check them
 > with your own counsel.
