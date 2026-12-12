@@ -45,7 +45,15 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm test
       - run: pnpm build
-      - run: pnpm publish --provenance --access public --no-git-checks
+      - name: Publish (skipped when this version is already on npm, e.g. the hand-published 0.1.0)
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          if npm view "@anvionixlabs/geo-consent@${TAG#v}" version >/dev/null 2>&1; then
+            echo "${TAG#v} is already on npm"
+          else
+            pnpm publish --provenance --access public --no-git-checks
+          fi
       - name: Commit the version back to main
         env:
           TAG: ${{ github.event.release.tag_name }}
