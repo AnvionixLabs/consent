@@ -37,7 +37,7 @@ export function consentDefaultsScript(policy?: PolicyInput): string {
 
 const SCRIPT_ID = "gtm-script"
 
-/** Loads the GTM container once (`gtm.js?id=…`). Call only once consent allows tags. */
+/** Loads the GTM container once (`gtm.js?id=…`). Call after the Consent Mode defaults (`consentDefaultsScript`). */
 export function loadTagManager(gtmId: string, doc: Document = document): void {
   if (!gtmId || doc.getElementById(SCRIPT_ID)) return
   dataLayer().push({ "gtm.start": Date.now(), event: "gtm.js" })

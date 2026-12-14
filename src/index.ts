@@ -58,4 +58,5 @@ export {
   type ConsentController,
   type ConsentEnvironment,
   type ConsentSnapshot,
+  type TagManagerMode,
 } from "./controller.js"

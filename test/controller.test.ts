@@ -33,6 +33,7 @@ function fakeBrowser(hostname = "app.example.com", gpc = false) {
 }
 
 const config = { domain: "example.com", cookies: cookieNames("xy"), gtmId: "GTM-TEST" }
+const afterConsent = { ...config, tagManager: "after-consent" as const }
 
 beforeEach(() => {
   dataLayer().length = 0
@@ -50,9 +51,33 @@ test("outside the consent regions: defaults apply on load, tags load, no banner"
   expect(controller.getSnapshot()).toMatchObject({ bannerOpen: false, choice: { analytics: true, ads: true } })
 })
 
-test("in a consent region: nothing loads until the visitor chooses", () => {
+test("always (default): GTM loads at once, before any choice, after the head defaults", () => {
   const browser = fakeBrowser()
   const controller = createConsentController(config, () => browser.env)
+  expect(browser.scripts).toHaveLength(1)
+  controller.setGeo({ country: "DE" })
+  expect(controller.getSnapshot()?.bannerOpen).toBe(true)
+  controller.rejectAll()
+  expect(browser.scripts).toHaveLength(1)
+  expect(browser.reload).not.toHaveBeenCalled()
+  expect([...dataLayer()].pop()).toMatchObject({ 0: "consent", 1: "update", 2: { analytics_storage: "denied", ad_storage: "denied" } })
+})
+
+test("always: a stored choice's update is queued before gtm.js, and only once", () => {
+  const browser = fakeBrowser()
+  browser.jar.set("xy_consent", encodeURIComponent(JSON.stringify({ v: 1, analytics: true, ads: false, ts: 1 })))
+  const controller = createConsentController(config, () => browser.env)
+  controller.setGeo({ country: "DE" })
+  const entries = [...dataLayer()].map((entry) => {
+    const item = entry as Record<string | number, unknown>
+    return "event" in item ? item.event : `${String(item[0])}:${String(item[1])}`
+  })
+  expect(entries).toEqual(["consent:update", "gtm.js"])
+})
+
+test("after-consent, in a consent region: nothing loads until the visitor chooses", () => {
+  const browser = fakeBrowser()
+  const controller = createConsentController(afterConsent, () => browser.env)
   controller.setGeo({ country: "DE" })
   expect(browser.scripts).toHaveLength(0)
   expect(controller.getSnapshot()?.bannerOpen).toBe(true)
@@ -97,9 +122,9 @@ test("withdrawing clears the tracking and attribution cookies and reloads", () =
   expect(browser.reload).toHaveBeenCalledOnce()
 })
 
-test("an unknown region asks; a later known region outside the list applies the defaults", () => {
+test("after-consent: an unknown region asks; a later known region outside the list applies the defaults", () => {
   const browser = fakeBrowser()
-  const controller = createConsentController(config, () => browser.env)
+  const controller = createConsentController(afterConsent, () => browser.env)
   controller.setGeo(null)
   expect(controller.getSnapshot()?.bannerOpen).toBe(true)
   expect(browser.scripts).toHaveLength(0)

@@ -3,8 +3,10 @@
  * choice in force once the visitor's region is known (a stored choice, else the region's defaults:
  * on outside the consent regions, so the tags load), says when the banner shows (only where consent
  * comes first or the region is unknown, or after "Cookie preferences" reopens it anywhere), stores a
- * new choice, updates Consent Mode, loads Google Tag Manager once something is granted, and on a
- * withdrawal clears the tracking cookies and reloads the page.
+ * new choice, updates Consent Mode, loads Google Tag Manager (on every page by default, right after the
+ * Consent Mode defaults, so tags that need no consent run and Google tags wait on their consent checks;
+ * or, with `tagManager: "after-consent"`, only once something is granted), and on a withdrawal clears
+ * the tracking cookies and reloads the page.
  *
  * `subscribe` / `getSnapshot` / `getServerSnapshot` fit React's `useSyncExternalStore`
  * (`@anvionixlabs/geo-consent/react` wraps them); any other framework can use them directly.
@@ -24,9 +26,19 @@ export type ConsentConfig = ConsentPolicy & {
   cookies: CookieNames
   /** The GTM container (`GTM-XXXX`). Empty = no Google script ever loads. */
   gtmId?: string
+  /**
+   * When the container loads. `"always"` (default): on every page, right after the Consent Mode
+   * defaults (denied in the consent regions); consent-needing tags are gated inside GTM (Google tags'
+   * built-in consent checks, other tags' "additional consent"). `"after-consent"`: only once the
+   * choice in force grants something.
+   */
+  tagManager?: TagManagerMode
   /** More cookies to delete on withdrawal, besides Google's, Clarity's and the attribution cookie. */
   extraTrackingCookies?: readonly string[]
 }
+
+/** When Google Tag Manager loads: on every page (`"always"`) or once consent allows tags. */
+export type TagManagerMode = "always" | "after-consent"
 
 /** What the page needs to know; `geo` is `undefined` until the app says where the visitor is. */
 export type ConsentSnapshot = {
@@ -101,6 +113,9 @@ export function createConsentController(config: ConsentConfig, environment?: () 
   let geo: Geo | null | undefined
   let reopened = false
   let applied = false
+  let started = false
+  let storedSent = false
+  const tagManager: TagManagerMode = config.tagManager ?? "always"
   let cached: { key: string; snapshot: ConsentSnapshot } | null = null
 
   const notify = () => listeners.forEach((listener) => listener())
@@ -110,9 +125,23 @@ export function createConsentController(config: ConsentConfig, environment?: () 
     return stored ? normalizeChoice(stored.choice, policy) : null
   }
   const emit = (choice: ConsentChoice) => choiceListeners.forEach((listener) => listener(choice))
-  const loadTags = (choice: ConsentChoice) => {
+  const loadTags = (choice: ConsentChoice | null) => {
     const current = env()
-    if (current && config.gtmId && allowsTags(choice)) loadTagManager(config.gtmId, current.document as Document)
+    if (!current || !config.gtmId) return
+    if (tagManager === "after-consent" && !(choice && allowsTags(choice))) return
+    loadTagManager(config.gtmId, current.document as Document)
+  }
+
+  // "always": the container loads at once, after a stored choice's update, so GTM's first event already sees it.
+  function start() {
+    if (started || tagManager !== "always" || !env()) return
+    started = true
+    const stored = storedChoice()
+    if (stored) {
+      gtag("consent", "update", consentSignals(stored, policy))
+      storedSent = true
+    }
+    loadTags(null)
   }
 
   function apply() {
@@ -122,7 +151,7 @@ export function createConsentController(config: ConsentConfig, environment?: () 
     // No choice yet (consent first, or the region unknown): the banner asks; a later location may still apply defaults.
     if (!choice) return
     applied = true
-    if (stored) gtag("consent", "update", consentSignals(stored, policy))
+    if (stored && !storedSent) gtag("consent", "update", consentSignals(stored, policy))
     emit(choice)
     loadTags(choice)
   }
@@ -157,6 +186,8 @@ export function createConsentController(config: ConsentConfig, environment?: () 
     notify()
   }
 
+  start()
+
   return {
     config,
     categories: resolved.categories,
@@ -185,6 +216,7 @@ export function createConsentController(config: ConsentConfig, environment?: () 
     },
     getServerSnapshot: () => null,
     setGeo(next) {
+      start()
       if (next === undefined) return
       geo = next
       apply()

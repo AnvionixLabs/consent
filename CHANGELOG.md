@@ -6,6 +6,13 @@ All notable changes to `@anvionixlabs/geo-consent`. The format follows
 From 0.1.1 on, each version's notes are its [GitHub Release](https://github.com/AnvionixLabs/geo-consent/releases),
 drafted by Release Drafter from the merged pull requests.
 
+## Unreleased
+
+- **`tagManager` option** (`"always" | "after-consent"`, default `"always"`): Google Tag Manager now loads on every
+  page, right after the Consent Mode defaults (and a stored choice's update), so tags that need no consent run for
+  every visitor; consent-needing tags are gated inside GTM. `"after-consent"` keeps the 0.1.0 behaviour (GTM only once
+  something is granted). The consent update and the cookie cleanup on withdrawal are unchanged.
+
 ## 0.1.0 (2026-12-12)
 
 First release, extracted from Festtide's consent code so every Anvionix Labs app shares one implementation, and open to
