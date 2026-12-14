@@ -30,7 +30,7 @@ policy link, components).
 | `@anvionixlabs/geo-consent/dom` | `mountConsentBanner`: the banner without React | nothing |
 | `@anvionixlabs/geo-consent/styles.css` | An optional ready-made look, branded with CSS custom properties | nothing |
 | `@anvionixlabs/geo-consent/messages` | The banner's copy: en, es, fr, pt, ar (right-to-left), zh; add your own | nothing |
-| `@anvionixlabs/geo-consent/geo` | Cloudflare location for Workers and servers, the location cookie, a browser store | nothing |
+| `@anvionixlabs/geo-consent/geo` | The visitor's location from Cloudflare (Workers, headers) or any host's country header, the location cookie, a browser store | nothing |
 | `dist/geo-consent.global.js` | A `<script>` build: the `AnvionixGeoConsent` global | nothing |
 
 ## Install
@@ -64,6 +64,28 @@ calling `controller.open()`) lets the visitor turn them off.
 Two layers apply the regions: `ConsentDefaults` in `<head>` sets Google's defaults by Google's own reading of the
 location (`gtag('consent', 'default', …)` with `region`), and the controller decides the banner and tag loading from the
 location your app passes (a Worker cookie, your API's reading of the request).
+
+### Where the location comes from
+
+The package never looks the visitor up itself: **your host must pass the visitor's country** (and, for Quebec, the
+subdivision) to the page, as the `geo` you give `ConsentProvider` / `controller.setGeo()`.
+
+| Host | Where the country is | What to add |
+| --- | --- | --- |
+| Cloudflare Workers | `request.cf.country` / `request.cf.regionCode` (`requestGeo`) | A Worker script on the route: `withGeo` on pages it serves, or `geoResponse` on `/__geo` for static assets that skip the Worker (see [Geo](#geo-workers-and-servers)). A static-assets-only Worker (no `main`) never sees the request, so the location stays unknown. |
+| Behind Cloudflare (any server) | `CF-IPCountry` / `CF-Region-Code` headers (`requestGeo` reads them too) | Turn on "Add visitor location headers" (Managed Transforms) for the subdivision. |
+| Vercel | `x-vercel-ip-country` / `x-vercel-ip-country-region` request headers | Middleware (`proxy.ts` / `middleware.ts`) or a route handler: `toGeo(country, region)`, then `geoSetCookie(name, geo)` on the response, or JSON at a `/__geo` route (see [Geo](#geo-workers-and-servers)). |
+| Other hosts and CDNs | The CDN's country header (CloudFront `CloudFront-Viewer-Country`, Fastly, Akamai…), or your own IP lookup | Pass it through `toGeo`, then the same cookie or a custom geo endpoint the browser store calls. |
+
+**Without it the location is unknown, so the banner shows everywhere, by design** (`requireConsentWhenUnknown: true`):
+the package can't tell a visitor in India from one in Germany and asks both. Set `requireConsentWhenUnknown: false`
+only if you accept not asking when you can't tell. See [Troubleshooting](#troubleshooting).
+
+### Adding regions
+
+Ask first in more places with `extraRegions` (or replace the list with `regions`), and pass the same policy to
+`ConsentDefaults`: e.g. `extraRegions: ["IN"]` for India once the consent duties of the Digital Personal Data
+Protection Act (DPDP Act) apply to you, `"US-CA"` for California. Codes are ISO 3166 (`IN`) or ISO 3166-2 (`CA-QC`).
 
 ## Global Privacy Control
 
@@ -431,6 +453,48 @@ export default {
   vary on `Cookie`.
 - `geoResponse`: the location as JSON (`{"country":"CA","region":"QC"}`, `{}` when unknown), `no-store`.
 - `createGeoStore({ cookie, path })` (browser) + `useGeo(store)` (React): the cookie, else one call to `path`.
+
+A static site on Workers that runs no script on its pages can run one on `/__geo` alone (`wrangler.jsonc`:
+`"main": "./worker/index.ts"`, `"assets": { "binding": "ASSETS", "run_worker_first": ["/__geo"] }`); the page's geo
+store calls it once and the answer sets the cookie for the rest of the visit.
+
+```ts
+// Vercel: proxy.ts (middleware.ts before Next 16)
+import { NextResponse, type NextRequest } from "next/server"
+import { cookieValue, geoSetCookie, geoValue, toGeo } from "@anvionixlabs/geo-consent/geo"
+
+export default function proxy(request: NextRequest) {
+  const response = NextResponse.next()
+  const geo = toGeo(request.headers.get("x-vercel-ip-country"), request.headers.get("x-vercel-ip-country-region"))
+  if (geo && cookieValue(request.headers.get("cookie"), "xy_geo") !== geoValue(geo)) {
+    response.headers.append("Set-Cookie", geoSetCookie("xy_geo", geo))
+  }
+  return response
+}
+```
+
+- `toGeo(country, region)`: any host's country and subdivision codes checked; `null` for anything that isn't one.
+- `geoSetCookie(name, geo)`: the `Set-Cookie` value for the location cookie, for servers and middleware.
+
+## Troubleshooting
+
+### Banner shows in a country outside the consent regions
+
+The page doesn't know where the visitor is, so it treats the location as unknown and asks
+(`requireConsentWhenUnknown`). Check, in order:
+
+1. **The geo endpoint.** `curl https://<site>/__geo` should answer `{"country":"IN","region":"UP"}`. `{}` means the
+   host passed no country (a Worker without the route, `T1`/`XX`, a local run); a 404 or an HTML page means the
+   request never reached your Worker or route (on Workers, check `main` and `run_worker_first`).
+2. **The cookie.** In the browser's dev tools, the location cookie (`<prefix>_geo`, e.g. `IN` or `CA-QC`) should be
+   set after the first page or the `/__geo` call. Missing: the response didn't set it (check the `Set-Cookie`
+   header with `curl -sI https://<site>/`), or the page reads another name than the server writes.
+3. **The header.** On Vercel, `x-vercel-ip-country` is only on deployed requests (not `next dev`); behind Cloudflare,
+   `CF-IPCountry` needs the proxy (orange cloud) on, and `CF-Region-Code` needs "Add visitor location headers".
+4. **The geo you pass.** `geo={null}` means unknown (the banner asks everywhere); `undefined` means still finding out
+   (nothing shows yet). Pass the store's value (`useGeo(store)`) or your API's reading.
+
+A VPN or a privacy relay changes the country the host sees; test with a known one.
 
 ## Development
 
