@@ -33,7 +33,6 @@ jobs:
         with:
           node-version: 24
           cache: pnpm
-          registry-url: https://registry.npmjs.org
       - name: Version from the release tag
         env:
           TAG: ${{ github.event.release.tag_name }}
@@ -54,7 +53,8 @@ jobs:
           if npm view "@anvionixlabs/geo-consent@${TAG#v}" version >/dev/null 2>&1; then
             echo "${TAG#v} is already on npm"
           else
-            pnpm publish --provenance --access public --no-git-checks
+            # npm's own CLI (11.5+) for trusted publishing (OIDC): no token, no .npmrc auth line.
+            npx -y npm@latest publish --provenance --access public
           fi
       - name: Commit the version back to main
         env:
