@@ -40,6 +40,8 @@ jobs:
         run: |
           case "$TAG" in v[0-9]*.[0-9]*.[0-9]*) ;; *) echo "Tag $TAG is not vX.Y.Z" >&2; exit 1 ;; esac
           pnpm version "${TAG#v}" --no-git-tag-version --allow-same-version
+          # src/version.ts follows package.json (test/version.test.ts checks it before the build).
+          node scripts/write-version.mjs
       - run: pnpm install --frozen-lockfile
       - run: pnpm lint
       - run: pnpm typecheck
