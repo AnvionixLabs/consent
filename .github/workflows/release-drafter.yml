@@ -21,11 +21,28 @@ jobs:
       contents: read
       pull-requests: write
     steps:
-      - uses: release-drafter/release-drafter@v7
-        with:
-          disable-releaser: true
+      # Labels from the conventional-commit title (the same rules as the autolabeler in
+      # .github/release-drafter.yml), with plain gh: release-drafter's own autolabeler left
+      # `feat:` PRs unlabelled, so the draft guessed a patch instead of a minor release.
+      - name: Label from the title
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TITLE: ${{ github.event.pull_request.title }}
+          BODY: ${{ github.event.pull_request.body }}
+          PR: ${{ github.event.pull_request.number }}
+          REPO: ${{ github.repository }}
+        run: |
+          labels=()
+          if printf '%s' "$TITLE" | grep -qiE '^[a-z]+(\(.+\))?!:' || printf '%s' "$BODY" | grep -q 'BREAKING CHANGE'; then labels+=(breaking); fi
+          if printf '%s' "$TITLE" | grep -qiE '^feat(\(.+\))?!?:'; then labels+=(enhancement)
+          elif printf '%s' "$TITLE" | grep -qiE '^fix(\(.+\))?!?:'; then labels+=(bug)
+          elif printf '%s' "$TITLE" | grep -qiE '^docs(\(.+\))?:'; then labels+=(documentation)
+          elif printf '%s' "$TITLE" | grep -qiE '^(chore|refactor|test|ci|build)(\(.+\))?:'; then labels+=(chore)
+          fi
+          for label in "${labels[@]}"; do
+            gh label create "$label" --repo "$REPO" 2>/dev/null || true
+            gh pr edit "$PR" --repo "$REPO" --add-label "$label"
+          done
 
   draft:
     if: github.event_name == 'push'
