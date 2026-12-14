@@ -9,7 +9,7 @@
  *   <script>AnvionixGeoConsent.init({ cookiePrefix: "xy", domain: "example.com", gtmId: "GTM-XXXX", policyHref: "/cookies" })</script>
  */
 import type { ConsentChoice } from "./choice.js"
-import { createConsentController, type ConsentController } from "./controller.js"
+import { createConsentController, type ConsentController, type TagManagerMode } from "./controller.js"
 import { mountConsentBanner, type MountOptions } from "./dom/index.js"
 import { createGeoStore } from "./geo/index.js"
 import { consentDir, getConsentMessages, type ConsentCatalog, type ConsentMessages } from "./messages/index.js"
@@ -26,6 +26,8 @@ export type InitOptions = ConsentPolicy &
     domain?: string
     /** The GTM container; omitted = no Google script ever loads. */
     gtmId?: string
+    /** When the container loads: `"always"` (default, right after the Consent Mode defaults) or `"after-consent"`. */
+    tagManager?: TagManagerMode
     /** Default: `<html lang>`, else the browser's language. */
     locale?: string
     /** Overrides for this locale. */
@@ -56,6 +58,7 @@ export function init(options: InitOptions): ConsentInstance {
     domain: options.domain ?? "",
     cookies: names,
     gtmId: options.gtmId,
+    tagManager: options.tagManager,
     regions: options.regions,
     extraRegions: options.extraRegions,
     requireConsentWhenUnknown: options.requireConsentWhenUnknown,

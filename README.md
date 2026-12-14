@@ -44,8 +44,11 @@ ESM with TypeScript types. React is an optional peer dependency (only `/react` u
 
 ## How regions work
 
-Where the law asks for consent first, analytics and advertising are **denied until the visitor chooses**, and no Google
-script loads before a choice grants one (Consent Mode "basic"). By default that is `CONSENT_REQUIRED_REGIONS`: the 30
+Where the law asks for consent first, analytics and advertising are **denied until the visitor chooses** (Consent Mode
+"advanced"): Google Tag Manager still loads on every page, right after the defaults, so tags that need no consent run,
+while Google tags wait on their built-in consent checks (no cookies; Google may receive cookieless pings) and other
+consent-needing tags must be gated in GTM ("Additional consent checks", e.g. `analytics_storage` for Clarity). Set
+`tagManager: "after-consent"` for Consent Mode "basic": no Google script loads before a choice grants one. By default that is `CONSENT_REQUIRED_REGIONS`: the 30
 EEA countries, the United Kingdom, Switzerland and Quebec (`CA-QC`), in the ISO 3166 form Consent Mode's `region` takes.
 
 Everywhere else analytics and advertising are **on by default**, no banner shows, and "Cookie preferences" (your link
@@ -96,6 +99,7 @@ export const consent = createConsentController({
   domain: "example.com",      // shared across the site and app.example.com; "" = host-only
   cookies: COOKIES,
   gtmId: GTM_ID,              // "" = no Google script ever loads
+  // tagManager: "after-consent", // default "always": GTM loads on every page, after the defaults
   // extraRegions: ["IN"],
   // extraTrackingCookies: ["_fbp"],
 })
@@ -109,6 +113,7 @@ export const openCookiePreferences = () => consent.open()
 | `domain` | The app's domain; the choice is shared on it and its subdomains. Empty = host-only. |
 | `cookies` | `cookieNames(prefix, overrides?)`. |
 | `gtmId` | The GTM container id. Empty = never load Google Tag Manager. |
+| `tagManager` | `"always"` (default): load GTM on every page, right after the Consent Mode defaults; gate consent-needing tags in GTM. `"after-consent"`: load it only once the choice in force grants something. |
 | `regions` / `extraRegions` | Replace / extend where consent comes first (default `CONSENT_REQUIRED_REGIONS`). |
 | `requireConsentWhenUnknown` | Ask first when the location is unknown (default `true`). |
 | `categories` | What the visitor chooses, mapped to Consent Mode signals (default analytics and ads). |
@@ -377,6 +382,7 @@ One `<script>` and the stylesheet, from a CDN (pin the version):
     cookiePrefix: "xy",                 // xy_consent, xy_attr, xy_geo
     domain: "example.com",              // omit for host-only
     gtmId: "GTM-XXXX",                  // omit: no Google script
+    // tagManager: "after-consent",     // default "always"
     policyHref: "/cookie-policy/",
     geoPath: "/__geo",                  // or geo: { country: "DE" } when the page knows; none = unknown (asks)
     position: "bottom",
