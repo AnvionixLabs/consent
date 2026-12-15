@@ -187,9 +187,11 @@
   font-weight: 500;
   cursor: pointer;
 }
-/* Equal weight: Accept all and Reject all look the same. */
+/* Equal weight: Accept all and Reject all look the same (and Keep on / Turn off for a GPC conflict). */
 .geo-consent-button--accept,
-.geo-consent-button--reject { background: var(--_accent); color: var(--_accent-fg); }
+.geo-consent-button--reject,
+.geo-consent-button--keep,
+.geo-consent-button--turn-off { background: var(--_accent); color: var(--_accent-fg); }
 .geo-consent-button--choose,
 .geo-consent-button--save { background: transparent; color: var(--_fg); border-color: var(--_border); }
 .geo-consent-button:hover { filter: brightness(0.95); }

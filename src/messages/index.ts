@@ -25,6 +25,11 @@ export type ConsentMessages = {
   accept: string
   /** The preferences dialog's title (`preferences="dialog"`). */
   preferencesTitle: string
+  /** The one-line question when Global Privacy Control conflicts with an earlier choice that allowed advertising. */
+  gpcConflict: string
+  /** Its answers: keep advertising on, or turn it off. */
+  gpcKeep: string
+  gpcTurnOff: string
   /** Text for an app's own categories (`functional`), and optional descriptions for analytics and ads. */
   categories?: Readonly<Record<string, CategoryMessages>>
 }
@@ -46,6 +51,9 @@ export const consentMessages: Readonly<Record<ConsentLocale, Readonly<ConsentMes
     save: "Save choices",
     accept: "Accept all",
     preferencesTitle: "Cookie preferences",
+    gpcConflict: "Your browser asks sites not to use your data for advertising. Keep advertising cookies on?",
+    gpcKeep: "Keep on",
+    gpcTurnOff: "Turn off",
   },
   es: {
     title: "Cookies",
@@ -60,6 +68,9 @@ export const consentMessages: Readonly<Record<ConsentLocale, Readonly<ConsentMes
     save: "Guardar opciones",
     accept: "Aceptar todo",
     preferencesTitle: "Preferencias de cookies",
+    gpcConflict: "Tu navegador pide a los sitios que no usen tus datos para publicidad. ¿Mantener activadas las cookies de publicidad?",
+    gpcKeep: "Mantener",
+    gpcTurnOff: "Desactivar",
   },
   fr: {
     title: "Cookies",
@@ -74,6 +85,9 @@ export const consentMessages: Readonly<Record<ConsentLocale, Readonly<ConsentMes
     save: "Enregistrer mes choix",
     accept: "Tout accepter",
     preferencesTitle: "Préférences en matière de cookies",
+    gpcConflict: "Votre navigateur demande aux sites de ne pas utiliser vos données à des fins publicitaires. Garder les cookies publicitaires activés ?",
+    gpcKeep: "Garder",
+    gpcTurnOff: "Désactiver",
   },
   pt: {
     title: "Cookies",
@@ -88,6 +102,9 @@ export const consentMessages: Readonly<Record<ConsentLocale, Readonly<ConsentMes
     save: "Salvar escolhas",
     accept: "Aceitar tudo",
     preferencesTitle: "Preferências de cookies",
+    gpcConflict: "O seu navegador pede aos sites que não usem os seus dados para publicidade. Manter os cookies de publicidade ativados?",
+    gpcKeep: "Manter",
+    gpcTurnOff: "Desativar",
   },
   ar: {
     title: "ملفات تعريف الارتباط",
@@ -102,6 +119,9 @@ export const consentMessages: Readonly<Record<ConsentLocale, Readonly<ConsentMes
     save: "حفظ الاختيارات",
     accept: "قبول الكل",
     preferencesTitle: "تفضيلات ملفات تعريف الارتباط",
+    gpcConflict: "يطلب متصفحك من المواقع عدم استخدام بياناتك للإعلانات. هل تريد إبقاء ملفات تعريف الارتباط للإعلانات مفعّلة؟",
+    gpcKeep: "إبقاء التفعيل",
+    gpcTurnOff: "إيقاف",
   },
   zh: {
     title: "Cookie",
@@ -116,6 +136,9 @@ export const consentMessages: Readonly<Record<ConsentLocale, Readonly<ConsentMes
     save: "保存选择",
     accept: "全部接受",
     preferencesTitle: "Cookie 偏好设置",
+    gpcConflict: "您的浏览器要求网站不要将您的数据用于广告。是否保持广告 Cookie 开启？",
+    gpcKeep: "保持开启",
+    gpcTurnOff: "关闭",
   },
 }
 

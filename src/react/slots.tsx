@@ -69,9 +69,10 @@ export type ConsentBannerSlots = {
   Actions: React.ComponentType<Children>
   /**
    * A button. `reject` and `accept` must look the same (rejecting is exactly as easy and as
-   * prominent as accepting); `choose` and `save` are the secondary ones.
+   * prominent as accepting), as must `keep` and `turn-off` (the GPC conflict's answers); `choose`
+   * and `save` are the secondary ones.
    */
-  Button: React.ComponentType<Children & { kind: "accept" | "reject" | "choose" | "save"; onClick: () => void }>
+  Button: React.ComponentType<Children & { kind: "accept" | "reject" | "choose" | "save" | "keep" | "turn-off"; onClick: () => void }>
   /** The preferences dialog (`preferences="dialog"`): modal, labelled by `titleId`, closed with Escape. */
   Dialog: React.ComponentType<
     Children & {

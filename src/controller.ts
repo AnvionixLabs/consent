@@ -12,7 +12,20 @@
  * (`@anvionixlabs/geo-consent/react` wraps them); any other framework can use them directly.
  */
 import { checkCategories, type ConsentCategory } from "./categories.js"
-import { acceptAll, allowsTags, choiceInForce, consentSignals, isRevoke, normalizeChoice, rejectAll, showBanner, type ConsentChoice } from "./choice.js"
+import {
+  acceptAll,
+  allowsTags,
+  choiceInForce,
+  consentSignals,
+  gpcConflict,
+  isRevoke,
+  normalizeChoice,
+  rejectAll,
+  showBanner,
+  storedInForce,
+  type ConsentChoice,
+  type StoredChoice,
+} from "./choice.js"
 import { expireCookie, readCookie, trackingCookieNames } from "./cookies.js"
 import { gtag, loadTagManager } from "./gtm.js"
 import { globalPrivacyControl, resolvePolicy, type ConsentPolicy, type Geo } from "./policy.js"
@@ -53,6 +66,11 @@ export type ConsentSnapshot = {
   bannerOpen: boolean
   /** The browser sends Global Privacy Control. */
   gpc: boolean
+  /**
+   * GPC is on now but the stored choice (made without it) grants advertising: advertising is off
+   * until the visitor answers "Keep advertising cookies on?" (`resolveGpcConflict`).
+   */
+  gpcConflict: boolean
 }
 
 /** The browser objects the controller touches; tests pass fakes. */
@@ -83,6 +101,11 @@ export type ConsentController = {
   save(choice: ConsentChoice): void
   acceptAll(): void
   rejectAll(): void
+  /**
+   * Answer a GPC conflict: `true` keeps the stored choice ("Keep on"), `false` turns the `gpc`
+   * categories off ("Turn off"). Either way the choice is stored as made with GPC on, so it isn't asked again.
+   */
+  resolveGpcConflict(keep: boolean): void
   /** Called with the choice when it is applied on load and whenever it is saved (e.g. ad attribution). */
   onConsent(listener: ChoiceListener): () => void
   /** Called when a granted category is withdrawn, before the cookies are cleared and the page reloads. */
@@ -120,9 +143,9 @@ export function createConsentController(config: ConsentConfig, environment?: () 
 
   const notify = () => listeners.forEach((listener) => listener())
   const gpc = () => globalPrivacyControl(env()?.navigator)
-  const storedChoice = (): ConsentChoice | null => {
+  const storedChoice = (): StoredChoice | null => {
     const stored = parseConsent(readCookie(cookiesOf(env()), config.cookies.consent))
-    return stored ? normalizeChoice(stored.choice, policy) : null
+    return stored ? { choice: normalizeChoice(stored.choice, policy), gpc: stored.gpc } : null
   }
   const emit = (choice: ConsentChoice) => choiceListeners.forEach((listener) => listener(choice))
   const loadTags = (choice: ConsentChoice | null) => {
@@ -138,7 +161,7 @@ export function createConsentController(config: ConsentConfig, environment?: () 
     started = true
     const stored = storedChoice()
     if (stored) {
-      gtag("consent", "update", consentSignals(stored, policy))
+      gtag("consent", "update", consentSignals(storedInForce(stored, gpc(), policy), policy))
       storedSent = true
     }
     loadTags(null)
@@ -151,7 +174,7 @@ export function createConsentController(config: ConsentConfig, environment?: () 
     // No choice yet (consent first, or the region unknown): the banner asks; a later location may still apply defaults.
     if (!choice) return
     applied = true
-    if (stored && !storedSent) gtag("consent", "update", consentSignals(stored, policy))
+    if (stored && !storedSent) gtag("consent", "update", consentSignals(choice, policy))
     emit(choice)
     loadTags(choice)
   }
@@ -162,12 +185,15 @@ export function createConsentController(config: ConsentConfig, environment?: () 
     if (!current) return
     const { document: doc, location: loc } = current
     // Outside the consent regions the defaults were already on: turning them off is a withdrawal too.
-    const previous = choiceInForce(storedChoice(), geo ?? null, gpc(), policy)
+    // A stored grant counts as given even while GPC overrides it: earlier pages ran with it, so its cookies must go.
+    const stored = storedChoice()
+    const previous = stored ? stored.choice : choiceInForce(null, geo ?? null, gpc(), policy)
     doc.cookie = consentCookie(choice, {
       name: config.cookies.consent,
       hostname: loc.hostname,
       domain: config.domain,
       secure: loc.protocol === "https:",
+      gpc: gpc(),
     })
     gtag("consent", "update", consentSignals(choice, policy))
     reopened = false
@@ -205,11 +231,12 @@ export function createConsentController(config: ConsentConfig, environment?: () 
       const known = geo === undefined ? null : geo
       const snapshot: ConsentSnapshot = {
         geo,
-        stored,
-        choice: geo === undefined ? stored : choiceInForce(stored, known, privacy, policy),
+        stored: stored?.choice ?? null,
+        choice: geo === undefined ? (stored && storedInForce(stored, privacy, policy)) : choiceInForce(stored, known, privacy, policy),
         reopened,
-        bannerOpen: geo !== undefined && showBanner(stored, known, reopened, policy),
+        bannerOpen: geo !== undefined && showBanner(stored, known, reopened, privacy, policy),
         gpc: privacy,
+        gpcConflict: gpcConflict(stored, privacy, policy),
       }
       cached = { key, snapshot }
       return snapshot
@@ -233,6 +260,11 @@ export function createConsentController(config: ConsentConfig, environment?: () 
     save,
     acceptAll: () => save(acceptAll(gpc(), policy)),
     rejectAll: () => save(rejectAll(policy)),
+    resolveGpcConflict(keep) {
+      const stored = storedChoice()
+      if (!stored) return
+      save(keep ? stored.choice : storedInForce({ ...stored, gpc: false }, true, policy))
+    },
     onConsent(listener) {
       choiceListeners.add(listener)
       return () => choiceListeners.delete(listener)

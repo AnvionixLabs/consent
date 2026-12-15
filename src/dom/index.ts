@@ -54,7 +54,7 @@ export function mountConsentBanner(controller: ConsentController, options: Mount
     return node
   }
 
-  function button(kind: "accept" | "reject" | "choose" | "save", label: string, onClick: () => void) {
+  function button(kind: "accept" | "reject" | "choose" | "save" | "keep" | "turn-off", label: string, onClick: () => void) {
     const node = el("button", { type: "button", "data-kind": kind, class: cls("button", `geo-consent-button--${kind}`) }, label)
     node.addEventListener("click", onClick)
     return node
@@ -75,10 +75,22 @@ export function mountConsentBanner(controller: ConsentController, options: Mount
       draft = { analytics: initial?.analytics ?? false, ads: initial?.ads ?? false }
       for (const { id } of controller.categories) draft[id] = initial?.[id] ?? false
     }
-    render()
+    render(snapshot.gpcConflict && !snapshot.reopened)
   }
 
-  function render() {
+  /** Global Privacy Control conflicts with an earlier grant: one line, Turn off and Keep on side by side. */
+  function renderConflict(root: HTMLElement) {
+    const m = options.messages
+    root.append(el("div", { class: cls("header") }, el("h2", { id: `${uid}-title`, class: cls("title") }, m.title), el("p", { class: cls("description") }, m.gpcConflict)))
+    const actions = el("div", { class: cls("actions") })
+    actions.append(
+      button("turn-off", m.gpcTurnOff, () => controller.resolveGpcConflict(false)),
+      button("keep", m.gpcKeep, () => controller.resolveGpcConflict(true)),
+    )
+    root.append(el("div", { class: cls("body") }, actions))
+  }
+
+  function render(conflict = false) {
     const m = options.messages
     const position = options.position ?? "bottom-right"
     const modal = position === "center"
@@ -91,6 +103,11 @@ export function mountConsentBanner(controller: ConsentController, options: Mount
       ...(modal ? { "aria-modal": "true" } : {}),
       ...(options.dir ? { dir: options.dir } : {}),
     })
+    if (conflict) {
+      renderConflict(root)
+      host.replaceChildren(...(modal ? [el("div", { class: cls("backdrop"), "aria-hidden": "true" })] : []), root)
+      return
+    }
     const logo = options.logoUrl ? el("div", { class: cls("logo") }, el("img", { src: options.logoUrl, alt: options.logoAlt ?? "" })) : null
     const description = el("p", { class: cls("description") }, `${m.body} `, el("a", { href: options.policyHref, target: "_blank", rel: "noreferrer", class: cls("link") }, m.policy))
     root.append(el("div", { class: cls("header") }, logo, el("h2", { id: `${uid}-title`, class: cls("title") }, m.title), description))

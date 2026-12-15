@@ -1,0 +1,112 @@
+// Global Privacy Control against a stored choice: GPC wins over an earlier grant until the visitor confirms (src/choice.ts, controller.ts).
+import { beforeEach, expect, test, vi } from "vitest"
+
+import { choiceInForce, consentCookie, cookieNames, createConsentController, dataLayer, gpcConflict, parseConsent, showBanner, type ConsentEnvironment } from "../src/index.js"
+
+const NAMES = cookieNames("xy")
+const granted = { analytics: true, ads: true }
+const config = { domain: "example.com", cookies: NAMES, gtmId: "" }
+
+/** A browser whose GPC setting can change between page loads, keeping its cookies. */
+function fakeBrowser(gpc: boolean, cookie?: string) {
+  const jar = new Map<string, string>()
+  if (cookie) jar.set(NAMES.consent, cookie)
+  const navigator = { globalPrivacyControl: gpc }
+  const reload = vi.fn()
+  const env = {
+    document: {
+      get cookie() {
+        return [...jar].map(([key, value]) => `${key}=${value}`).join("; ")
+      },
+      set cookie(assignment: string) {
+        const [pair = ""] = assignment.split("; ")
+        const eq = pair.indexOf("=")
+        if (assignment.includes("Max-Age=0")) jar.delete(pair.slice(0, eq))
+        else jar.set(pair.slice(0, eq), pair.slice(eq + 1))
+      },
+      getElementById: () => null,
+      createElement: () => ({}),
+      head: { appendChild: () => undefined },
+    },
+    location: { hostname: "app.example.com", protocol: "https:", reload },
+    navigator,
+  } as unknown as ConsentEnvironment
+  return { env, jar, navigator, reload }
+}
+
+const lastUpdate = () =>
+  dataLayer()
+    .map((entry) => Array.from(entry as ArrayLike<unknown>))
+    .filter((args) => args[0] === "consent" && args[1] === "update")
+    .at(-1)?.[2] as Record<string, string> | undefined
+
+beforeEach(() => {
+  dataLayer().length = 0
+})
+
+test("the cookie records GPC; a cookie without it reads as made with GPC off", () => {
+  const cookie = consentCookie(granted, { name: NAMES.consent, hostname: "localhost", domain: "", secure: false, gpc: true, now: 1 })
+  expect(parseConsent(cookie.split("; ")[0]?.slice(`${NAMES.consent}=`.length))).toEqual({ v: 1, ts: 1, gpc: true, choice: granted })
+  expect(parseConsent(encodeURIComponent('{"v":1,"analytics":true,"ads":true,"ts":1}'))?.gpc).toBe(false)
+})
+
+test("grant, then GPC on: advertising off and the banner asks, in any region", () => {
+  const stored = { choice: granted, gpc: false }
+  expect(gpcConflict(stored, true)).toBe(true)
+  expect(choiceInForce(stored, { country: "US", region: "CA" }, true)).toEqual({ analytics: true, ads: false })
+  expect(showBanner(stored, { country: "US", region: "CA" }, false, true)).toBe(true)
+  expect(showBanner(stored, { country: "DE" }, false, true)).toBe(true)
+})
+
+test("GPC on, then grant: the explicit grant is kept", () => {
+  const stored = { choice: granted, gpc: true }
+  expect(gpcConflict(stored, true)).toBe(false)
+  expect(choiceInForce(stored, { country: "US" }, true)).toEqual(granted)
+  expect(showBanner(stored, { country: "US" }, false, true)).toBe(false)
+})
+
+test("GPC off, or advertising already off: nothing changes", () => {
+  expect(choiceInForce({ choice: granted, gpc: false }, { country: "US" }, false)).toEqual(granted)
+  expect(showBanner({ choice: granted, gpc: false }, { country: "US" }, false, false)).toBe(false)
+  const declined = { choice: { analytics: true, ads: false }, gpc: false }
+  expect(gpcConflict(declined, true)).toBe(false)
+  expect(showBanner(declined, { country: "US" }, false, true)).toBe(false)
+})
+
+test("controller: an old cookie (no gpc) granting ads, with GPC on, denies ad signals and shows the conflict", () => {
+  const browser = fakeBrowser(true, encodeURIComponent('{"v":1,"analytics":true,"ads":true,"ts":1}'))
+  const controller = createConsentController(config, () => browser.env)
+  const seen = vi.fn()
+  controller.onConsent(seen)
+  controller.setGeo({ country: "US", region: "CA" })
+  expect(seen).toHaveBeenCalledWith({ analytics: true, ads: false })
+  expect(lastUpdate()).toMatchObject({ analytics_storage: "granted", ad_storage: "denied", ad_user_data: "denied", ad_personalization: "denied" })
+  expect(controller.getSnapshot()).toMatchObject({ gpcConflict: true, bannerOpen: true, stored: granted, choice: { analytics: true, ads: false } })
+})
+
+test("controller: Keep on stores the grant with gpc: true and isn't asked again", () => {
+  const browser = fakeBrowser(false)
+  createConsentController(config, () => browser.env).save(granted)
+  browser.navigator.globalPrivacyControl = true
+  const controller = createConsentController(config, () => browser.env)
+  controller.setGeo({ country: "US" })
+  expect(controller.getSnapshot()?.gpcConflict).toBe(true)
+  controller.resolveGpcConflict(true)
+  expect(parseConsent(browser.jar.get(NAMES.consent))).toMatchObject({ gpc: true, choice: granted })
+  expect(lastUpdate()?.ad_storage).toBe("granted")
+  expect(controller.getSnapshot()).toMatchObject({ gpcConflict: false, bannerOpen: false, choice: granted })
+  expect(browser.reload).not.toHaveBeenCalled()
+})
+
+test("controller: Turn off stores ads off with gpc: true, clears the ad cookies and reloads", () => {
+  const browser = fakeBrowser(false)
+  createConsentController(config, () => browser.env).save(granted)
+  browser.jar.set("_gcl_au", "1")
+  browser.navigator.globalPrivacyControl = true
+  const controller = createConsentController(config, () => browser.env)
+  controller.setGeo({ country: "US" })
+  controller.resolveGpcConflict(false)
+  expect(parseConsent(browser.jar.get(NAMES.consent))).toMatchObject({ gpc: true, choice: { analytics: true, ads: false } })
+  expect(browser.jar.has("_gcl_au")).toBe(false)
+  expect(browser.reload).toHaveBeenCalledOnce()
+})

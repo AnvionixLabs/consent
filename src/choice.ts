@@ -22,19 +22,43 @@ export function normalizeChoice(choice: Partial<Record<string, boolean>>, policy
   return result
 }
 
+/** A stored choice and whether Global Privacy Control was on when it was made (a `Consent` from the cookie fits). */
+export type StoredChoice = { choice: ConsentChoice; gpc: boolean }
+
 /**
- * The choice in force: the stored one; else, where consent isn't required, every category on
+ * Global Privacy Control is on now, but the stored choice was made without it and grants a `gpc`
+ * category (advertising): GPC wins until the visitor, told of the conflict, confirms or turns it off.
+ */
+export function gpcConflict(stored: StoredChoice | null, globalPrivacyControl: boolean, policy?: PolicyInput): boolean {
+  if (!stored || !globalPrivacyControl || stored.gpc) return false
+  return resolvePolicy(policy).categories.some((category) => category.gpc && stored.choice[category.id] === true)
+}
+
+/** The stored choice as it applies now: in a GPC conflict (`gpcConflict`) every `gpc` category is off. */
+export function storedInForce(stored: StoredChoice, globalPrivacyControl: boolean, policy?: PolicyInput): ConsentChoice {
+  const choice = normalizeChoice(stored.choice, policy)
+  if (!gpcConflict(stored, globalPrivacyControl, policy)) return choice
+  for (const category of resolvePolicy(policy).categories) if (category.gpc) choice[category.id] = false
+  return choice
+}
+
+/**
+ * The choice in force: the stored one (with `gpc` categories off while Global Privacy Control
+ * conflicts with it, see `gpcConflict`); else, where consent isn't required, every category on
  * (advertising and other `gpc` categories off with Global Privacy Control); else none (wait for
  * the banner).
  */
-export function choiceInForce(stored: ConsentChoice | null, geo: Geo | null, globalPrivacyControl: boolean, policy?: PolicyInput): ConsentChoice | null {
-  if (stored) return normalizeChoice(stored, policy)
+export function choiceInForce(stored: StoredChoice | null, geo: Geo | null, globalPrivacyControl: boolean, policy?: PolicyInput): ConsentChoice | null {
+  if (stored) return storedInForce(stored, globalPrivacyControl, policy)
   return consentRequired(geo, policy) ? null : acceptAll(globalPrivacyControl, policy)
 }
 
-/** Whether to show the banner: reopened from "Cookie preferences", or no choice yet where consent is required. */
-export function showBanner(stored: ConsentChoice | null, geo: Geo | null, reopened: boolean, policy?: PolicyInput): boolean {
-  return reopened || (!stored && consentRequired(geo, policy))
+/**
+ * Whether to show the banner: reopened from "Cookie preferences", no choice yet where consent is
+ * required, or (anywhere) a GPC conflict the visitor hasn't answered.
+ */
+export function showBanner(stored: StoredChoice | null, geo: Geo | null, reopened: boolean, globalPrivacyControl: boolean, policy?: PolicyInput): boolean {
+  return reopened || (!stored && consentRequired(geo, policy)) || gpcConflict(stored, globalPrivacyControl, policy)
 }
 
 /**
