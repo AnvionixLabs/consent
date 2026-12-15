@@ -98,6 +98,31 @@ test("controller: Keep on stores the grant with gpc: true and isn't asked again"
   expect(browser.reload).not.toHaveBeenCalled()
 })
 
+test("controller: a stored choice survives a region change; region defaults are never stored", () => {
+  const load = (browser: ReturnType<typeof fakeBrowser>, geo: { country: string; region?: string }) => {
+    const controller = createConsentController(config, () => browser.env)
+    controller.setGeo(geo)
+    return controller
+  }
+  // Chosen in an ask-first region, then seen from outside it, and back: the choice holds, no banner.
+  const traveller = fakeBrowser(false)
+  load(traveller, { country: "DE" }).save({ analytics: true, ads: false })
+  for (const geo of [{ country: "US" }, { country: "IN" }, { country: "FR" }]) {
+    expect(load(traveller, geo).getSnapshot()).toMatchObject({ bannerOpen: false, choice: { analytics: true, ads: false } })
+  }
+  // Never chose outside the regions (defaults only, nothing stored), then seen from inside one: asked.
+  const visitor = fakeBrowser(false)
+  expect(load(visitor, { country: "US" }).getSnapshot()).toMatchObject({ bannerOpen: false, choice: granted })
+  expect(visitor.jar.has(NAMES.consent)).toBe(false)
+  expect(load(visitor, { country: "CA", region: "QC" }).getSnapshot()).toMatchObject({ bannerOpen: true, choice: null })
+  // A GPC conflict follows the cookie, not the region: answered once, quiet everywhere after.
+  const gpc = fakeBrowser(true, encodeURIComponent('{"v":1,"analytics":true,"ads":true,"ts":1}'))
+  load(gpc, { country: "US", region: "CA" }).resolveGpcConflict(true)
+  for (const geo of [{ country: "DE" }, { country: "GB" }]) {
+    expect(load(gpc, geo).getSnapshot()).toMatchObject({ gpcConflict: false, bannerOpen: false, choice: granted })
+  }
+})
+
 test("controller: an old cookie's conflict is asked once, then stays gone on later page loads", () => {
   for (const keep of [true, false]) {
     const browser = fakeBrowser(true, encodeURIComponent('{"v":1,"analytics":true,"ads":true,"ts":1}'))
