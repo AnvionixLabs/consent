@@ -115,6 +115,11 @@ test("controller: a stored choice survives a region change; region defaults are 
   expect(load(visitor, { country: "US" }).getSnapshot()).toMatchObject({ bannerOpen: false, choice: granted })
   expect(visitor.jar.has(NAMES.consent)).toBe(false)
   expect(load(visitor, { country: "CA", region: "QC" }).getSnapshot()).toMatchObject({ bannerOpen: true, choice: null })
+  // GPC on and no choice: the GPC defaults (ads off) apply but are never stored either.
+  const gpcVisitor = fakeBrowser(true)
+  expect(load(gpcVisitor, { country: "US" }).getSnapshot()).toMatchObject({ bannerOpen: false, choice: { analytics: true, ads: false } })
+  expect(gpcVisitor.jar.has(NAMES.consent)).toBe(false)
+  expect(load(gpcVisitor, { country: "DE" }).getSnapshot()).toMatchObject({ bannerOpen: true, choice: null })
   // A GPC conflict follows the cookie, not the region: answered once, quiet everywhere after.
   const gpc = fakeBrowser(true, encodeURIComponent('{"v":1,"analytics":true,"ads":true,"ts":1}'))
   load(gpc, { country: "US", region: "CA" }).resolveGpcConflict(true)
