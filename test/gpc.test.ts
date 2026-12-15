@@ -146,6 +146,16 @@ test("controller: closing is never a choice: nothing is stored and an unanswered
   reopened.close()
   expect(reopened.getSnapshot()).toMatchObject({ bannerOpen: false, choice: { analytics: true, ads: false } })
   expect(returning.jar.get(NAMES.consent)).toBe(before)
+  // Outside the regions, running on defaults: "Cookie preferences" then close() keeps tracking on and stores no grant.
+  const outside = fakeBrowser(false)
+  const defaults = createConsentController(config, () => outside.env)
+  defaults.setGeo({ country: "US" })
+  defaults.open()
+  expect(defaults.getSnapshot()).toMatchObject({ bannerOpen: true })
+  defaults.close()
+  expect(defaults.getSnapshot()).toMatchObject({ bannerOpen: false, choice: granted })
+  expect(outside.jar.has(NAMES.consent)).toBe(false)
+  expect(outside.reload).not.toHaveBeenCalled()
   // An unanswered GPC conflict: close() neither answers it nor rewrites the cookie.
   const old = encodeURIComponent('{"v":1,"analytics":true,"ads":true,"ts":1}')
   const conflicted = fakeBrowser(true, old)
