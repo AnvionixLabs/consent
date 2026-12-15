@@ -128,6 +128,34 @@ test("controller: a stored choice survives a region change; region defaults are 
   }
 })
 
+test("controller: closing is never a choice: nothing is stored and an unanswered question stays open", () => {
+  // First visit in an ask-first region: close() can't dismiss it, nothing is written.
+  const first = fakeBrowser(false)
+  const asked = createConsentController(config, () => first.env)
+  asked.setGeo({ country: "DE" })
+  asked.close()
+  expect(asked.getSnapshot()).toMatchObject({ bannerOpen: true, choice: null })
+  expect(first.jar.has(NAMES.consent)).toBe(false)
+  // Reopened from "Cookie preferences": close() hides it and leaves the stored choice exactly as it was.
+  const returning = fakeBrowser(false)
+  createConsentController(config, () => returning.env).save({ analytics: true, ads: false })
+  const before = returning.jar.get(NAMES.consent)
+  const reopened = createConsentController(config, () => returning.env)
+  reopened.setGeo({ country: "DE" })
+  reopened.open()
+  reopened.close()
+  expect(reopened.getSnapshot()).toMatchObject({ bannerOpen: false, choice: { analytics: true, ads: false } })
+  expect(returning.jar.get(NAMES.consent)).toBe(before)
+  // An unanswered GPC conflict: close() neither answers it nor rewrites the cookie.
+  const old = encodeURIComponent('{"v":1,"analytics":true,"ads":true,"ts":1}')
+  const conflicted = fakeBrowser(true, old)
+  const pending = createConsentController(config, () => conflicted.env)
+  pending.setGeo({ country: "US", region: "CA" })
+  pending.close()
+  expect(pending.getSnapshot()).toMatchObject({ gpcConflict: true, bannerOpen: true, choice: { analytics: true, ads: false } })
+  expect(conflicted.jar.get(NAMES.consent)).toBe(old)
+})
+
 test("controller: an old cookie's conflict is asked once, then stays gone on later page loads", () => {
   for (const keep of [true, false]) {
     const browser = fakeBrowser(true, encodeURIComponent('{"v":1,"analytics":true,"ads":true,"ts":1}'))
