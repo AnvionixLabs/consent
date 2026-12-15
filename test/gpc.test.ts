@@ -98,6 +98,21 @@ test("controller: Keep on stores the grant with gpc: true and isn't asked again"
   expect(browser.reload).not.toHaveBeenCalled()
 })
 
+test("controller: an old cookie's conflict is asked once, then stays gone on later page loads", () => {
+  for (const keep of [true, false]) {
+    const browser = fakeBrowser(true, encodeURIComponent('{"v":1,"analytics":true,"ads":true,"ts":1}'))
+    const first = createConsentController(config, () => browser.env)
+    first.setGeo({ country: "US", region: "CA" })
+    expect(first.getSnapshot()).toMatchObject({ gpcConflict: true, bannerOpen: true })
+    first.resolveGpcConflict(keep)
+    for (let load = 0; load < 2; load++) {
+      const next = createConsentController(config, () => browser.env)
+      next.setGeo({ country: "US", region: "CA" })
+      expect(next.getSnapshot()).toMatchObject({ gpcConflict: false, bannerOpen: false, choice: { analytics: true, ads: keep } })
+    }
+  }
+})
+
 test("controller: Turn off stores ads off with gpc: true, clears the ad cookies and reloads", () => {
   const browser = fakeBrowser(false)
   createConsentController(config, () => browser.env).save(granted)
