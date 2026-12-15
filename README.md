@@ -56,7 +56,8 @@ calling `controller.open()`) lets the visitor turn them off.
 
 - A visitor whose location is **unknown** is treated as needing consent (`requireConsentWhenUnknown: true`, the
   default).
-- A **stored choice always wins**, in every region.
+- A **stored choice wins** over the region's defaults, in every region; Global Privacy Control can override an older
+  one (see [Precedence](#precedence)).
 - `CONSENT_REQUIRED_LATER` lists regions whose law is coming; it is empty for now. India (`IN`) goes there, then into
   `CONSENT_REQUIRED_REGIONS`, before the consent duties of the DPDP Act apply.
 - Your app can replace the list (`regions`) or extend it (`extraRegions`); see [Policy](#policy-regions-and-categories).
@@ -94,10 +95,32 @@ the head defaults deny the `ad_*` signals, the defaults outside the consent regi
 all" grants everything but advertising (any category with `gpc: true`). The visitor can still turn it on under
 "Settings". Attribution click ids are never stored without advertising consent.
 
+## Precedence
+
+What decides each category, first match wins:
+
+1. **GPC over an earlier grant.** GPC is on now, and the stored choice granted advertising (any `gpc: true` category)
+   but was made while GPC was off (or is an older cookie without `gpc`): those categories are **off** (the consent
+   update denies `ad_storage`, `ad_user_data`, `ad_personalization`) and the banner shows once, anywhere, with one
+   line: "Your browser asks sites not to use your data for advertising. Keep advertising cookies on?" (`gpcConflict`
+   in the messages) and **Turn off** / **Keep on**. Either answer is stored as made with GPC on, so it isn't asked
+   again; "Turn off" is a withdrawal (cookies cleared, page reloaded). California's rules: GPC wins over an earlier
+   setting unless the visitor confirms after being told of the conflict.
+2. **The stored choice**, as made, in every region: a choice made with GPC on (an explicit grant, e.g. under
+   "Settings") is respected, and a choice is unaffected while GPC is off.
+3. **The region's defaults** when nothing is stored: in the consent regions nothing until the visitor chooses (the
+   banner asks); elsewhere every category on, with GPC's categories off when GPC is on.
+4. **Unknown location**: treated as a consent region (`requireConsentWhenUnknown: true`, the default); with
+   `false`, the defaults outside the consent regions apply.
+
+Both orders: grant, then turn GPC on → advertising off and the banner asks; turn GPC on, then grant → the grant stands.
+Headless UIs read `snapshot.gpcConflict` and answer with `resolveGpcConflict(keep)`.
+
 ## The stored choice
 
-One cookie, shared by the app's site and dashboard: URI-encoded JSON `{"v":1,"analytics":bool,"ads":bool,"ts":<ms>}`
-(plus one boolean per category you add), kept 365 days, `SameSite=Lax`, `Secure` on https, on `.<domain>` when the page
+One cookie, shared by the app's site and dashboard: URI-encoded JSON
+`{"v":1,"analytics":bool,"ads":bool,"gpc":bool,"ts":<ms>}` (plus one boolean per category you add; `gpc` records
+whether Global Privacy Control was on when the visitor chose, missing = false), kept 365 days, `SameSite=Lax`, `Secure` on https, on `.<domain>` when the page
 is on the app's domain or a subdomain (host-only elsewhere, e.g. localhost or a white-label domain).
 
 Cookie names come from the app: `cookieNames("xy")` gives `xy_consent` (the choice), `xy_attr` (ad attribution) and
@@ -351,9 +374,10 @@ The package still decides when it shows and what saving does; you draw everythin
 import { useConsent } from "@anvionixlabs/geo-consent/react"
 
 function MyConsent() {
-  const { snapshot, categories, acceptAll, rejectAll, save, open } = useConsent()
+  const { snapshot, categories, acceptAll, rejectAll, save, open, resolveGpcConflict } = useConsent()
   if (!snapshot?.bannerOpen) return null
-  // snapshot: { geo, stored, choice, reopened, bannerOpen, gpc }; save({ analytics: true, ads: false, … })
+  // snapshot: { geo, stored, choice, reopened, bannerOpen, gpc, gpcConflict }; save({ analytics: true, ads: false, … })
+  // snapshot.gpcConflict (and not reopened): ask only "Keep advertising cookies on?", then resolveGpcConflict(true | false)
   return <MyDialog categories={categories} onAccept={acceptAll} onReject={rejectAll} onSave={save} />
 }
 ```

@@ -24,13 +24,16 @@ export {
   choiceInForce,
   consentDefaults,
   consentSignals,
+  gpcConflict,
   isRevoke,
   normalizeChoice,
   rejectAll,
   showBanner,
+  storedInForce,
   type ConsentChoice,
   type ConsentDefault,
   type ConsentSignals,
+  type StoredChoice,
 } from "./choice.js"
 export { cookieAssignment, cookieDomain, expireCookie, isTrackingCookie, readCookie, trackingCookieNames, type CookieWrite } from "./cookies.js"
 export {

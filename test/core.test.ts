@@ -46,8 +46,8 @@ describe("cookie names", () => {
 describe("the stored choice", () => {
   test("reads back as written", () => {
     const cookie = write({ analytics: true, ads: false }, `app.${DOMAIN}`)
-    expect(readConsent(`theme=dark; ${sentBack(cookie)}; other=1`, NAMES.consent)).toEqual({ v: 1, ts: NOW, choice: { analytics: true, ads: false } })
-    expect(decodeURIComponent(sentBack(cookie).slice("xy_consent=".length))).toBe(`{"v":1,"analytics":true,"ads":false,"ts":${NOW}}`)
+    expect(readConsent(`theme=dark; ${sentBack(cookie)}; other=1`, NAMES.consent)).toEqual({ v: 1, ts: NOW, gpc: false, choice: { analytics: true, ads: false } })
+    expect(decodeURIComponent(sentBack(cookie).slice("xy_consent=".length))).toBe(`{"v":1,"analytics":true,"ads":false,"gpc":false,"ts":${NOW}}`)
   })
 
   test("is shared on the app's domain, host-only elsewhere, kept 365 days", () => {
@@ -175,18 +175,18 @@ describe("regions", () => {
 
   test("the choice in force: stored first, then the region's defaults", () => {
     const stored = { analytics: false, ads: false }
-    expect(choiceInForce(stored, { country: "US" }, false)).toEqual(stored)
+    expect(choiceInForce({ choice: stored, gpc: false }, { country: "US" }, false)).toEqual(stored)
     expect(choiceInForce(null, { country: "US" }, false)).toEqual({ analytics: true, ads: true })
     expect(choiceInForce(null, { country: "FR" }, false)).toBeNull()
     expect(choiceInForce(null, null, false)).toBeNull()
   })
 
   test("the banner shows only where consent is required or unknown, unless reopened", () => {
-    expect(showBanner(null, { country: "DE" }, false)).toBe(true)
-    expect(showBanner(null, { country: "CA", region: "QC" }, false)).toBe(true)
-    expect(showBanner(null, null, false)).toBe(true)
-    expect(showBanner(null, { country: "IN" }, false)).toBe(false)
-    expect(showBanner(null, { country: "US" }, true)).toBe(true)
-    expect(showBanner({ analytics: true, ads: true }, { country: "DE" }, false)).toBe(false)
+    expect(showBanner(null, { country: "DE" }, false, false)).toBe(true)
+    expect(showBanner(null, { country: "CA", region: "QC" }, false, false)).toBe(true)
+    expect(showBanner(null, null, false, false)).toBe(true)
+    expect(showBanner(null, { country: "IN" }, false, false)).toBe(false)
+    expect(showBanner(null, { country: "US" }, true, false)).toBe(true)
+    expect(showBanner({ choice: { analytics: true, ads: true }, gpc: false }, { country: "DE" }, false, false)).toBe(false)
   })
 })

@@ -168,6 +168,7 @@ function render() {
   const summary = [
     where ? `Consent region: ${asksFirst ? "yes, analytics and ads wait for a choice" : "no, on by default"}.` : "Location unknown: treated as a consent region.",
     snapshot.gpc ? "GPC: advertising off by default." : "",
+    snapshot.gpcConflict ? "GPC conflicts with your earlier advertising choice: advertising is off until you answer." : "",
     `Banner: ${snapshot.bannerOpen ? "showing" : "hidden"}.`,
     `Tags: ${snapshot.choice && allowsTags(snapshot.choice) ? "GTM may load" : "no Google script loads"}.`,
     ...events,
@@ -225,7 +226,9 @@ function forget() {
   start("Choice forgotten: a first visit again.")
 }
 
-for (const id of ["place", "gpc", "india"]) field(id).addEventListener("change", forget)
+for (const id of ["place", "india"]) field(id).addEventListener("change", forget)
+// GPC keeps the stored choice, as a browser setting would: grant advertising, then turn GPC on to see the conflict.
+field("gpc").addEventListener("change", () => start(checked("gpc") ? "Page reloaded with GPC on." : "Page reloaded with GPC off."))
 for (const id of ["lang", "position", "layout"]) {
   field(id).addEventListener("change", () => {
     remount()

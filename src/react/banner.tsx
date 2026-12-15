@@ -24,6 +24,10 @@ export type ConsentPromptApi = {
   save: () => void
   acceptAll: () => void
   rejectAll: () => void
+  /** Global Privacy Control conflicts with an earlier grant: ask only "Keep advertising cookies on?". */
+  gpcConflict: boolean
+  /** The conflict's answer: `true` keeps advertising on, `false` turns it off. */
+  resolveGpcConflict: (keep: boolean) => void
 }
 
 export type ConsentBannerProps = {
@@ -60,7 +64,7 @@ export type ConsentBannerProps = {
  * toggle per category and Save choices.
  */
 export function ConsentBanner(props: ConsentBannerProps) {
-  const { snapshot, categories, save, rejectAll, acceptAll } = useConsent()
+  const { snapshot, categories, save, rejectAll, acceptAll, resolveGpcConflict } = useConsent()
   if (!snapshot?.bannerOpen) return null
   const initial = snapshot.stored ?? (snapshot.reopened ? snapshot.choice : null)
   return (
@@ -73,6 +77,7 @@ export function ConsentBanner(props: ConsentBannerProps) {
       onSave={save}
       onReject={rejectAll}
       onAccept={acceptAll}
+      onResolveGpcConflict={resolveGpcConflict}
     />
   )
 }
@@ -84,6 +89,7 @@ type PromptProps = ConsentBannerProps & {
   onSave: (choice: ConsentChoice) => void
   onReject: () => void
   onAccept: () => void
+  onResolveGpcConflict: (keep: boolean) => void
 }
 
 function draftOf(categories: readonly ConsentCategory[], initial: ConsentChoice | null): ConsentChoice {
@@ -94,7 +100,7 @@ function draftOf(categories: readonly ConsentCategory[], initial: ConsentChoice 
 
 function ConsentPrompt(props: PromptProps) {
   const { messages: m, policyHref, slots, preferences = "inline", dir, position = "bottom-right", layout = "box", className, classNames = {} } = props
-  const { showSettingsButton = true, logo, renderPrompt, snapshot, categories, initial, onSave, onReject, onAccept } = props
+  const { showSettingsButton = true, logo, renderPrompt, snapshot, categories, initial, onSave, onReject, onAccept, onResolveGpcConflict } = props
   const S = { ...defaultSlots, ...slots }
   const cls = (part: ConsentPart, extra?: string) => [`geo-consent-${part}`, classNames[part], extra].filter(Boolean).join(" ")
   const [choosing, setChoosing] = React.useState(Boolean(initial))
@@ -104,9 +110,23 @@ function ConsentPrompt(props: PromptProps) {
   const toggleId = React.useId()
   const setCategory = (id: string, granted: boolean) => setDraft((current) => ({ ...current, [id]: granted }))
   const saveDraft = () => onSave(draft)
+  const conflict = snapshot.gpcConflict && !snapshot.reopened
 
   if (renderPrompt) {
-    return renderPrompt({ messages: m, categories, snapshot, draft, setCategory, choosing, setChoosing, save: saveDraft, acceptAll: onAccept, rejectAll: onReject })
+    return renderPrompt({
+      messages: m,
+      categories,
+      snapshot,
+      draft,
+      setCategory,
+      choosing,
+      setChoosing,
+      save: saveDraft,
+      acceptAll: onAccept,
+      rejectAll: onReject,
+      gpcConflict: conflict,
+      resolveGpcConflict: onResolveGpcConflict,
+    })
   }
 
   const choices = (
@@ -155,32 +175,52 @@ function ConsentPrompt(props: PromptProps) {
             {m.title}
           </S.Title>
           <S.Description className={cls("description")}>
-            {m.body}{" "}
-            <S.Link href={policyHref} className={cls("link")}>
-              {m.policy}
-            </S.Link>
+            {conflict ? (
+              m.gpcConflict
+            ) : (
+              <>
+                {m.body}{" "}
+                <S.Link href={policyHref} className={cls("link")}>
+                  {m.policy}
+                </S.Link>
+              </>
+            )}
           </S.Description>
         </S.Header>
-        <S.Body className={cls("body")}>
-          {inline && choosing && choices}
-          <S.Actions className={cls("actions")}>
-            {inline && choosing
-              ? saveButton
-              : showSettingsButton && (
-                  <S.Button kind="choose" onClick={() => setChoosing(true)} className={cls("button")}>
-                    {m.choose}
-                  </S.Button>
-                )}
-            {/* Rejecting is exactly as easy and as prominent as accepting: same button, side by side. */}
-            <S.Button kind="reject" onClick={onReject} className={cls("button")}>
-              {m.reject}
-            </S.Button>
-            <S.Button kind="accept" onClick={onAccept} className={cls("button")}>
-              {m.accept}
-            </S.Button>
-          </S.Actions>
-        </S.Body>
-        {!inline && (
+        {conflict ? (
+          <S.Body className={cls("body")}>
+            {/* Turning advertising off is exactly as easy and as prominent as keeping it. */}
+            <S.Actions className={cls("actions")}>
+              <S.Button kind="turn-off" onClick={() => onResolveGpcConflict(false)} className={cls("button")}>
+                {m.gpcTurnOff}
+              </S.Button>
+              <S.Button kind="keep" onClick={() => onResolveGpcConflict(true)} className={cls("button")}>
+                {m.gpcKeep}
+              </S.Button>
+            </S.Actions>
+          </S.Body>
+        ) : (
+          <S.Body className={cls("body")}>
+            {inline && choosing && choices}
+            <S.Actions className={cls("actions")}>
+              {inline && choosing
+                ? saveButton
+                : showSettingsButton && (
+                    <S.Button kind="choose" onClick={() => setChoosing(true)} className={cls("button")}>
+                      {m.choose}
+                    </S.Button>
+                  )}
+              {/* Rejecting is exactly as easy and as prominent as accepting: same button, side by side. */}
+              <S.Button kind="reject" onClick={onReject} className={cls("button")}>
+                {m.reject}
+              </S.Button>
+              <S.Button kind="accept" onClick={onAccept} className={cls("button")}>
+                {m.accept}
+              </S.Button>
+            </S.Actions>
+          </S.Body>
+        )}
+        {!inline && !conflict && (
           <S.Dialog open={choosing} onOpenChange={setChoosing} titleId={dialogTitleId} title={m.preferencesTitle} className={cls("dialog")}>
             {choices}
             <S.Actions className={cls("actions")}>{saveButton}</S.Actions>

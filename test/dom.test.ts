@@ -59,3 +59,19 @@ test("init: a passed location and message overrides win", () => {
   expect(buttons()).toEqual(["Paramètres", "Tout refuser", "OK"])
   consent.destroy()
 })
+
+test("GPC on after an earlier grant: one line, Turn off / Keep on, then not asked again", () => {
+  document.cookie = `xy_consent=${encodeURIComponent('{"v":1,"analytics":true,"ads":true,"ts":1}')}; Path=/`
+  Object.defineProperty(navigator, "globalPrivacyControl", { value: true, configurable: true })
+  try {
+    const consent = init({ cookiePrefix: "xy", policyHref: "/cookies", geo: { country: "US", region: "CA" }, locale: "en" })
+    expect(document.querySelector(".geo-consent-description")?.textContent).toBe(getConsentMessages("en").gpcConflict)
+    expect(buttons()).toEqual(["Turn off", "Keep on"])
+    document.querySelector<HTMLButtonElement>("[data-kind=keep]")?.click()
+    expect(consent.controller.getSnapshot()).toMatchObject({ gpcConflict: false, bannerOpen: false, choice: { analytics: true, ads: true } })
+    expect(document.querySelector(".geo-consent-root")).toBeNull()
+    consent.destroy()
+  } finally {
+    Reflect.deleteProperty(navigator, "globalPrivacyControl")
+  }
+})

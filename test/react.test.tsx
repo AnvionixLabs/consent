@@ -214,3 +214,30 @@ test("headless: useConsent gives the state and the actions", () => {
   act(() => container.querySelector("button")?.click())
   expect(container.textContent).toBe("closed")
 })
+
+test("GPC conflict: the banner asks Keep on / Turn off and useConsent exposes it", () => {
+  document.cookie = `xy_consent=${encodeURIComponent('{"v":1,"analytics":true,"ads":true,"ts":1}')}; Path=/`
+  Object.defineProperty(navigator, "globalPrivacyControl", { value: true, configurable: true })
+  try {
+    const controller = createConsentController(config)
+    let conflict: boolean | undefined
+    function Probe() {
+      conflict = useConsent().snapshot?.gpcConflict
+      return null
+    }
+    render(
+      <ConsentProvider controller={controller} geo={{ country: "US" }}>
+        <Probe />
+        <ConsentBanner messages={getConsentMessages("es")} policyHref="/cookies" />
+      </ConsentProvider>,
+    )
+    expect(conflict).toBe(true)
+    expect(container.querySelector(".geo-consent-description")?.textContent).toBe(getConsentMessages("es").gpcConflict)
+    expect(buttons()).toEqual(["Desactivar", "Mantener"])
+    act(() => container.querySelector<HTMLButtonElement>("[data-kind=keep]")?.click())
+    expect(conflict).toBe(false)
+    expect(container.querySelector(".geo-consent-root")).toBeNull()
+  } finally {
+    Reflect.deleteProperty(navigator, "globalPrivacyControl")
+  }
+})

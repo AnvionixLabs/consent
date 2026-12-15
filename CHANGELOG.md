@@ -8,6 +8,18 @@ drafted by Release Drafter from the merged pull requests.
 
 ## Unreleased
 
+- **Global Privacy Control wins over an earlier grant (breaking).** A visitor who granted advertising before turning
+  on GPC no longer keeps ads on: the `gpc` categories are off (the consent update denies the `ad_*` signals) and the
+  banner asks once, in all six languages, "Keep advertising cookies on?" with Turn off / Keep on. A choice made with
+  GPC on is respected. See the README's new Precedence section.
+  - The consent cookie records `gpc` (whether GPC was on when the visitor chose); older cookies read as `false`.
+    `Consent` gains `gpc`; `consentCookie` takes a `gpc` option; `gpc` is no longer a valid category id.
+  - `choiceInForce` and `showBanner` take the stored choice as `{ choice, gpc }` (`StoredChoice`, a `Consent` fits);
+    `showBanner` takes the GPC flag before the policy. New `gpcConflict` and `storedInForce`.
+  - Controller: `snapshot.gpcConflict` and `resolveGpcConflict(keep)`; `useConsent()` exposes both; the React and
+    DOM banners (and the script build) show the conflict; new messages `gpcConflict`, `gpcKeep`, `gpcTurnOff`; button
+    kinds `keep` and `turn-off`.
+  - The demo keeps the stored choice when GPC is toggled, to show the conflict.
 - **`tagManager` option** (`"always" | "after-consent"`, default `"always"`): Google Tag Manager now loads on every
   page, right after the Consent Mode defaults (and a stored choice's update), so tags that need no consent run for
   every visitor; consent-needing tags are gated inside GTM. `"after-consent"` keeps the 0.1.0 behaviour (GTM only once

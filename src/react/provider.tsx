@@ -50,7 +50,8 @@ export function ConsentProvider({ controller, geo, onConsent, onWithdraw, childr
 
 /**
  * Headless: the state and actions to build your own UI (or use `ConsentBanner`'s `renderPrompt`).
- * `snapshot.bannerOpen` says when to ask; `save` stores a choice with one boolean per category.
+ * `snapshot.bannerOpen` says when to ask; `save` stores a choice with one boolean per category;
+ * `snapshot.gpcConflict` says to ask only "Keep advertising cookies on?" and answer with `resolveGpcConflict`.
  */
 export type UseConsent = {
   /** Null on the server and before the browser is ready. */
@@ -62,6 +63,8 @@ export type UseConsent = {
   save(choice: ConsentChoice): void
   acceptAll(): void
   rejectAll(): void
+  /** Answer the GPC conflict (`snapshot.gpcConflict`): `true` keeps advertising on, `false` turns it off. */
+  resolveGpcConflict(keep: boolean): void
 }
 
 /** The consent state and actions, inside `<ConsentProvider>`. */
@@ -77,5 +80,6 @@ export function useConsent(): UseConsent {
     save: controller.save,
     acceptAll: controller.acceptAll,
     rejectAll: controller.rejectAll,
+    resolveGpcConflict: controller.resolveGpcConflict,
   }
 }

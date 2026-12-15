@@ -19,7 +19,7 @@ export type ConsentSignal =
   | "security_storage"
 
 export type ConsentCategory = {
-  /** The key in the stored choice (`a-z`, digits, `_`; not `v` or `ts`). */
+  /** The key in the stored choice (`a-z`, digits, `_`; not `v`, `ts` or `gpc`). */
   id: string
   /** The Consent Mode signals this category grants. */
   signals: readonly ConsentSignal[]
@@ -39,7 +39,7 @@ export const CORE_SIGNALS = ["ad_storage", "ad_user_data", "ad_personalization",
 export function checkCategories(categories: readonly ConsentCategory[]): readonly ConsentCategory[] {
   const seen = new Set<string>()
   for (const { id } of categories) {
-    if (!/^[a-z][a-z0-9_]*$/.test(id) || id === "v" || id === "ts" || seen.has(id)) throw new Error(`Invalid consent category: ${id}`)
+    if (!/^[a-z][a-z0-9_]*$/.test(id) || id === "v" || id === "ts" || id === "gpc" || seen.has(id)) throw new Error(`Invalid consent category: ${id}`)
     seen.add(id)
   }
   return categories

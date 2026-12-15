@@ -35,7 +35,7 @@ test("regions replace or extend the default list", () => {
 test("an unknown location asks by default; requireConsentWhenUnknown: false applies the defaults", () => {
   expect(consentRequired(null)).toBe(true)
   expect(consentRequired(null, { requireConsentWhenUnknown: false })).toBe(false)
-  expect(showBanner(null, null, false, { requireConsentWhenUnknown: false })).toBe(false)
+  expect(showBanner(null, null, false, false, { requireConsentWhenUnknown: false })).toBe(false)
   expect(choiceInForce(null, null, false, { requireConsentWhenUnknown: false })).toEqual({ analytics: true, ads: true })
 })
 
@@ -70,13 +70,14 @@ test("dropping advertising leaves its signals denied", () => {
 test("extra categories are stored in the same cookie and read back", () => {
   const cookie = consentCookie({ analytics: true, ads: false, functional: true }, { name: "xy_consent", hostname: "localhost", domain: "", secure: false, now: 1 })
   const value = cookie.split("; ")[0] ?? ""
-  expect(decodeURIComponent(value.slice("xy_consent=".length))).toBe('{"v":1,"analytics":true,"ads":false,"functional":true,"ts":1}')
+  expect(decodeURIComponent(value.slice("xy_consent=".length))).toBe('{"v":1,"analytics":true,"ads":false,"functional":true,"gpc":false,"ts":1}')
   expect(readConsent(value, "xy_consent")?.choice).toEqual({ analytics: true, ads: false, functional: true })
 })
 
 test("category ids must fit the cookie", () => {
   expect(() => checkCategories([{ id: "Bad id", signals: [] }])).toThrow()
   expect(() => checkCategories([{ id: "ts", signals: [] }])).toThrow()
+  expect(() => checkCategories([{ id: "gpc", signals: [] }])).toThrow()
   expect(() => checkCategories([...DEFAULT_CATEGORIES, { id: "ads", signals: [] }])).toThrow()
   expect(checkCategories(WITH_FUNCTIONAL.categories)).toHaveLength(3)
 })
