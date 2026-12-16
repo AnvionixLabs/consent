@@ -40,6 +40,8 @@ export type InitOptions = ConsentPolicy &
     geoPath?: string
     /** More cookies to delete on withdrawal. */
     extraTrackingCookies?: readonly string[]
+    /** A same-origin path answered by `consentResponse`, so the server sets the cookie too (Safari keeps it past 7 days). */
+    consentEndpoint?: string
     onConsent?: (choice: ConsentChoice) => void
     onWithdraw?: (previous: ConsentChoice, next: ConsentChoice) => void
   }
@@ -64,6 +66,7 @@ export function init(options: InitOptions): ConsentInstance {
     requireConsentWhenUnknown: options.requireConsentWhenUnknown,
     categories: options.categories,
     extraTrackingCookies: options.extraTrackingCookies,
+    consentEndpoint: options.consentEndpoint,
   })
   const offs: (() => void)[] = []
   if (options.onConsent) offs.push(controller.onConsent(options.onConsent))

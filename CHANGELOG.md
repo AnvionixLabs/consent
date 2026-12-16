@@ -8,6 +8,13 @@ drafted by Release Drafter from the merged pull requests.
 
 ## Unreleased
 
+- **The server sets the consent cookie, so Safari keeps the choice past 7 days.** Safari caps cookies written by
+  script at 7 days. New `consentEndpoint` option (controller, script build): after every write of the consent cookie
+  the page also posts its value there (same-origin, fire-and-forget). New `@anvionixlabs/geo-consent/server` with
+  `consentResponse(request, { cookie, domain, maxAge })` for Workers and Fetch API servers (POST only, same-origin
+  only, value validated and rebuilt) and `consentOutcome` for other servers. New `controller.clear()` (also in
+  `useConsent()`) forgets the choice and deletes the server cookie; new `consentValue`. See the README's "Safari and
+  cookie lifetime".
 - **Global Privacy Control wins over an earlier grant (breaking).** A visitor who granted advertising before turning
   on GPC no longer keeps ads on: the `gpc` categories are off (the consent update denies the `ad_*` signals) and the
   banner asks once, in all six languages, "Keep advertising cookies on?" with Turn off / Keep on. A choice made with

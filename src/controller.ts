@@ -26,10 +26,10 @@ import {
   type ConsentChoice,
   type StoredChoice,
 } from "./choice.js"
-import { expireCookie, readCookie, trackingCookieNames } from "./cookies.js"
+import { cookieAssignment, expireCookie, readCookie, trackingCookieNames } from "./cookies.js"
 import { gtag, loadTagManager } from "./gtm.js"
 import { globalPrivacyControl, resolvePolicy, type ConsentPolicy, type Geo } from "./policy.js"
-import { consentCookie, parseConsent, type CookieNames } from "./storage.js"
+import { CONSENT_MAX_AGE, consentValue, parseConsent, type CookieNames } from "./storage.js"
 
 /** The app's settings, with its consent policy (`regions`, `extraRegions`, `requireConsentWhenUnknown`, `categories`). */
 export type ConsentConfig = ConsentPolicy & {
@@ -48,6 +48,13 @@ export type ConsentConfig = ConsentPolicy & {
   tagManager?: TagManagerMode
   /** More cookies to delete on withdrawal, besides Google's, Clarity's and the attribution cookie. */
   extraTrackingCookies?: readonly string[]
+  /**
+   * A same-origin path (`/__consent`) answered by `consentResponse` (`@anvionixlabs/geo-consent/server`).
+   * After every write of the consent cookie the page also posts its value there, so the server sets the
+   * same cookie: Safari keeps cookies written by script for 7 days only, ones set by the server for their
+   * full lifetime. Fire-and-forget; the cookie the page wrote stays either way. Omit = page cookie only.
+   */
+  consentEndpoint?: string
 }
 
 /** When Google Tag Manager loads: on every page (`"always"`) or once consent allows tags. */
@@ -78,6 +85,8 @@ export type ConsentEnvironment = {
   document: Pick<Document, "cookie" | "getElementById" | "createElement" | "head">
   location: Pick<Location, "hostname" | "protocol" | "reload">
   navigator?: unknown
+  /** Posts the cookie to `consentEndpoint` (the browser's `fetch`). */
+  fetch?: typeof fetch
 }
 
 type Listener = () => void
@@ -99,6 +108,11 @@ export type ConsentController = {
   close(): void
   /** Store a choice and act on it. */
   save(choice: ConsentChoice): void
+  /**
+   * Forget the stored choice (delete the consent cookie, on the server too with `consentEndpoint`): the
+   * banner asks again; a choice that granted something is withdrawn (cookies cleared, page reloaded).
+   */
+  clear(): void
   acceptAll(): void
   rejectAll(): void
   /**
@@ -114,7 +128,12 @@ export type ConsentController = {
 
 function browser(): ConsentEnvironment | null {
   if (typeof document === "undefined" || typeof location === "undefined") return null
-  return { document, location, navigator: typeof navigator === "undefined" ? undefined : navigator }
+  return {
+    document,
+    location,
+    navigator: typeof navigator === "undefined" ? undefined : navigator,
+    fetch: typeof fetch === "function" ? fetch.bind(globalThis) : undefined,
+  }
 }
 
 function cookiesOf(env: ConsentEnvironment | null): string {
@@ -188,28 +207,69 @@ export function createConsentController(config: ConsentConfig, environment?: () 
     // A stored grant counts as given even while GPC overrides it: earlier pages ran with it, so its cookies must go.
     const stored = storedChoice()
     const previous = stored ? stored.choice : choiceInForce(null, geo ?? null, gpc(), policy)
-    doc.cookie = consentCookie(choice, {
-      name: config.cookies.consent,
+    const value = consentValue({ choice, gpc: gpc(), ts: Date.now() })
+    doc.cookie = cookieAssignment(config.cookies.consent, value, {
       hostname: loc.hostname,
       domain: config.domain,
       secure: loc.protocol === "https:",
-      gpc: gpc(),
+      maxAge: CONSENT_MAX_AGE,
     })
+    sync(value)
     gtag("consent", "update", consentSignals(choice, policy))
     reopened = false
     if (previous && isRevoke(previous, choice)) {
-      withdrawListeners.forEach((listener) => listener(previous, choice))
-      // Tags already ran with the old choice: clear what they stored and start a clean page.
-      const extra = [config.cookies.attribution, ...(config.extraTrackingCookies ?? [])]
-      for (const name of trackingCookieNames(cookiesOf(current), extra)) {
-        for (const expired of expireCookie(name, loc.hostname, config.domain)) doc.cookie = expired
-      }
-      loc.reload()
+      withdraw(current, previous, choice)
       return
     }
     emit(choice)
     loadTags(choice)
     notify()
+  }
+
+  /** Forget the stored choice: the banner asks again; a choice that granted something is withdrawn. */
+  function clear() {
+    const current = env()
+    if (!current) return
+    const { document: doc, location: loc } = current
+    const stored = storedChoice()
+    for (const expired of expireCookie(config.cookies.consent, loc.hostname, config.domain)) doc.cookie = expired
+    sync(null)
+    reopened = false
+    const next = choiceInForce(null, geo ?? null, gpc(), policy)
+    if (stored && isRevoke(stored.choice, next ?? rejectAll(policy))) {
+      withdraw(current, stored.choice, next ?? rejectAll(policy))
+      return
+    }
+    if (next) gtag("consent", "update", consentSignals(next, policy))
+    notify()
+  }
+
+  // Tags already ran with the old choice: clear what they stored and start a clean page.
+  function withdraw(current: ConsentEnvironment, previous: ConsentChoice, next: ConsentChoice) {
+    const { document: doc, location: loc } = current
+    withdrawListeners.forEach((listener) => listener(previous, next))
+    const extra = [config.cookies.attribution, ...(config.extraTrackingCookies ?? [])]
+    for (const name of trackingCookieNames(cookiesOf(current), extra)) {
+      for (const expired of expireCookie(name, loc.hostname, config.domain)) doc.cookie = expired
+    }
+    loc.reload()
+  }
+
+  // The server sets the same cookie (`consentEndpoint`), so Safari keeps it past 7 days. Never blocks, never throws.
+  function sync(value: string | null) {
+    const send = config.consentEndpoint ? env()?.fetch : undefined
+    if (!send || !config.consentEndpoint) return
+    try {
+      send(config.consentEndpoint, {
+        method: "POST",
+        keepalive: true,
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ value }),
+      }).catch(() => undefined)
+    } catch {
+      // The cookie the page wrote still holds the choice.
+    }
   }
 
   start()
@@ -258,6 +318,7 @@ export function createConsentController(config: ConsentConfig, environment?: () 
       notify()
     },
     save,
+    clear,
     acceptAll: () => save(acceptAll(gpc(), policy)),
     rejectAll: () => save(rejectAll(policy)),
     resolveGpcConflict(keep) {

@@ -75,9 +75,16 @@ export type ConsentCookieOptions = {
   maxAge?: number
 }
 
+/**
+ * The cookie's value for a stored choice (URI-encoded JSON). The browser and the server's
+ * `consentResponse` both build it here, so the value the server sets is the one the page wrote.
+ */
+export function consentValue({ choice, gpc, ts }: Omit<Consent, "v">): string {
+  const { analytics, ads, ...rest } = choice
+  return encodeURIComponent(JSON.stringify({ v: 1, analytics, ads, ...rest, gpc, ts }))
+}
+
 /** The `document.cookie` assignment that stores a choice. */
 export function consentCookie(choice: ConsentChoice, { name, hostname, domain, secure, gpc = false, now = Date.now(), maxAge = CONSENT_MAX_AGE }: ConsentCookieOptions): string {
-  const { analytics, ads, ...rest } = choice
-  const value = { v: 1, analytics, ads, ...rest, gpc, ts: now }
-  return cookieAssignment(name, encodeURIComponent(JSON.stringify(value)), { hostname, domain, secure, maxAge })
+  return cookieAssignment(name, consentValue({ choice, gpc, ts: now }), { hostname, domain, secure, maxAge })
 }

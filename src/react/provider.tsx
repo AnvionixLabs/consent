@@ -61,6 +61,8 @@ export type UseConsent = {
   open(): void
   close(): void
   save(choice: ConsentChoice): void
+  /** Forget the stored choice; the banner asks again. */
+  clear(): void
   acceptAll(): void
   rejectAll(): void
   /** Answer the GPC conflict (`snapshot.gpcConflict`): `true` keeps advertising on, `false` turns it off. */
@@ -78,6 +80,7 @@ export function useConsent(): UseConsent {
     open: controller.open,
     close: controller.close,
     save: controller.save,
+    clear: controller.clear,
     acceptAll: controller.acceptAll,
     rejectAll: controller.rejectAll,
     resolveGpcConflict: controller.resolveGpcConflict,
