@@ -72,10 +72,14 @@ export function globalPrivacyControl(nav: unknown = typeof navigator === "undefi
 
 /**
  * Whether the visitor must choose before analytics or advertising: in a listed region, or unknown
- * (unless the policy says `requireConsentWhenUnknown: false`).
+ * (unless the policy says `requireConsentWhenUnknown: false`). A country with a listed subdivision
+ * (Canada, for Quebec) but no known subdivision counts as unknown: a missing province must not
+ * quietly turn consent on.
  */
 export function consentRequired(geo: Geo | null, policy?: PolicyInput): boolean {
   const { regions, requireConsentWhenUnknown } = resolvePolicy(policy)
   if (!geo || !/^[A-Z]{2}$/.test(geo.country) || geo.country === "XX") return requireConsentWhenUnknown
-  return regions.includes(geo.country) || Boolean(geo.region && regions.includes(`${geo.country}-${geo.region}`))
+  if (regions.includes(geo.country)) return true
+  if (geo.region) return regions.includes(`${geo.country}-${geo.region}`)
+  return regions.some((region) => region.startsWith(`${geo.country}-`)) ? requireConsentWhenUnknown : false
 }
