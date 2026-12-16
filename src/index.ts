@@ -39,6 +39,7 @@ export { cookieAssignment, cookieDomain, expireCookie, isTrackingCookie, readCoo
 export {
   CONSENT_MAX_AGE,
   consentCookie,
+  consentValue,
   cookieNames,
   parseConsent,
   readConsent,

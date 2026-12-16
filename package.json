@@ -54,6 +54,10 @@
       "types": "./dist/geo/index.d.ts",
       "import": "./dist/geo/index.js"
     },
+    "./server": {
+      "types": "./dist/server/index.d.ts",
+      "import": "./dist/server/index.js"
+    },
     "./dom": {
       "types": "./dist/dom/index.d.ts",
       "import": "./dist/dom/index.js"

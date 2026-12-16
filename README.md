@@ -131,6 +131,50 @@ Withdrawing a granted category (including turning off a region default) clears G
 Microsoft Clarity cookies, the attribution cookie and `extraTrackingCookies`, on the host and on `.<domain>`, calls
 your `onWithdraw` hook, and reloads the page so no tag keeps running with the old choice.
 
+### Safari and cookie lifetime
+
+Safari's Intelligent Tracking Prevention keeps a cookie written by script (`document.cookie`) for **7 days** at most,
+whatever its `Max-Age`. Without help, Safari forgets the visitor's choice after a week and the banner asks again. A
+cookie set by the site's own server in a response header keeps its full 365 days.
+
+So the page writes the cookie (it works at once) and, with `consentEndpoint`, also posts its value to your server,
+which sets the identical cookie (same name, `Domain`, `Path=/`, `SameSite=Lax`, `Secure`, `Max-Age` 365 days). The
+post is same-origin, fire-and-forget (`keepalive`) and never blocks the banner; if it fails, the page's cookie still
+holds the choice. `clear()` sends a deletion. `consentResponse` (`@anvionixlabs/geo-consent/server`) answers the post:
+POST only (405), same-origin only (`Sec-Fetch-Site`, else `Origin`; 403), and the value must parse as a consent cookie
+and be under 1 KB (400). It rebuilds the value from the parsed choice and only ever sets the consent cookie, so nothing
+from the request reaches `Set-Cookie` as is. Pass the same cookie name and `domain` as the controller.
+
+```ts
+// The controller
+createConsentController({ domain: "example.com", cookies: COOKIES, gtmId: GTM_ID, consentEndpoint: "/__consent" })
+```
+
+```ts
+// Cloudflare Worker (add "/__consent" to "run_worker_first" for a static site)
+import { consentResponse } from "@anvionixlabs/geo-consent/server"
+
+const CONSENT = { cookie: "xy_consent", domain: "example.com" }
+
+export default {
+  async fetch(request: Request, env: Env) {
+    if (new URL(request.url).pathname === "/__consent") return consentResponse(request, CONSENT)
+    return env.ASSETS.fetch(request)
+  },
+}
+```
+
+```ts
+// Next.js: app/__consent/route.ts is private in the App Router (leading underscore), so use app/consent/route.ts
+// with consentEndpoint: "/consent", or rewrite /__consent to it.
+import { consentResponse } from "@anvionixlabs/geo-consent/server"
+
+export const POST = (request: Request) => consentResponse(request, { cookie: "xy_consent", domain: "example.com" })
+```
+
+Other servers (Express, Fastify): `consentOutcome({ method, url, headers }, body, options)` gives the status and
+the `Set-Cookie` values without building a `Response`.
+
 ## Configuration
 
 ```ts
@@ -164,8 +208,9 @@ export const openCookiePreferences = () => consent.open()
 | `requireConsentWhenUnknown` | Ask first when the location is unknown (default `true`). |
 | `categories` | What the visitor chooses, mapped to Consent Mode signals (default analytics and ads). |
 | `extraTrackingCookies` | More cookie names to delete on withdrawal. |
+| `consentEndpoint` | A same-origin path (`/__consent`) answered by `consentResponse`, so the server sets the cookie too. Needed for Safari: see [Safari and cookie lifetime](#safari-and-cookie-lifetime). |
 
-Controller: `setGeo(geo)`, `open()`, `close()`, `save(choice)`, `acceptAll()`, `rejectAll()`, `onConsent(fn)`,
+Controller: `setGeo(geo)`, `open()`, `close()`, `save(choice)`, `clear()` (forget the choice), `acceptAll()`, `rejectAll()`, `onConsent(fn)`,
 `onWithdraw(fn)`, `categories`, and `subscribe` / `getSnapshot` / `getServerSnapshot` for `useSyncExternalStore` or
 any other framework.
 
