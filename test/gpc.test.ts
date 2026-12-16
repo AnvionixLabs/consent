@@ -128,6 +128,21 @@ test("controller: a stored choice survives a region change; region defaults are 
   }
 })
 
+test("controller: turning GPC off later keeps the answered choice as stored, with no new question", () => {
+  for (const keep of [true, false]) {
+    const browser = fakeBrowser(true, encodeURIComponent('{"v":1,"analytics":true,"ads":true,"ts":1}'))
+    const first = createConsentController(config, () => browser.env)
+    first.setGeo({ country: "US", region: "CA" })
+    first.resolveGpcConflict(keep)
+    const stored = browser.jar.get(NAMES.consent)
+    browser.navigator.globalPrivacyControl = false
+    const later = createConsentController(config, () => browser.env)
+    later.setGeo({ country: "US", region: "CA" })
+    expect(later.getSnapshot()).toMatchObject({ gpcConflict: false, bannerOpen: false, choice: { analytics: true, ads: keep } })
+    expect(browser.jar.get(NAMES.consent)).toBe(stored)
+  }
+})
+
 test("controller: closing is never a choice: nothing is stored and an unanswered question stays open", () => {
   // First visit in an ask-first region: close() can't dismiss it, nothing is written.
   const first = fakeBrowser(false)
