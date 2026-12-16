@@ -55,7 +55,8 @@ Everywhere else analytics and advertising are **on by default**, no banner shows
 calling `controller.open()`) lets the visitor turn them off.
 
 - A visitor whose location is **unknown** is treated as needing consent (`requireConsentWhenUnknown: true`, the
-  default).
+  default). So is a visitor in a country with a listed subdivision whose subdivision is unknown: Canada without a
+  province asks first, because it could be Quebec.
 - A **stored choice wins** over the region's defaults, in every region; Global Privacy Control can override an older
   one (see [Precedence](#precedence)).
 - `CONSENT_REQUIRED_LATER` lists regions whose law is coming; it is empty for now. India (`IN`) goes there, then into

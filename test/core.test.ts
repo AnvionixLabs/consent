@@ -173,6 +173,14 @@ describe("regions", () => {
     expect(consentRequired({ country: "XX" })).toBe(true)
   })
 
+  test("a country with a listed subdivision but no known subdivision counts as unknown", () => {
+    expect(consentRequired({ country: "CA" })).toBe(true)
+    expect(consentRequired({ country: "CA" }, { requireConsentWhenUnknown: false })).toBe(false)
+    expect(consentRequired({ country: "US" })).toBe(false)
+    expect(consentRequired({ country: "US" }, { regions: [...CONSENT_REQUIRED_REGIONS, "US-CA"] })).toBe(true)
+    expect(consentRequired({ country: "US", region: "TX" }, { regions: [...CONSENT_REQUIRED_REGIONS, "US-CA"] })).toBe(false)
+  })
+
   test("the choice in force: stored first, then the region's defaults", () => {
     const stored = { analytics: false, ads: false }
     expect(choiceInForce({ choice: stored, gpc: false }, { country: "US" }, false)).toEqual(stored)
